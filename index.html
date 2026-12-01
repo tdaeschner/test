@@ -51,9 +51,9 @@
       <button id="stop" type="button" class="secondary" aria-label="Stopp">■ Stopp</button>
       <label class="hidden" id="speedWrap"><span class="hidden">Tempo</span>
         <select id="speed" aria-label="Lesetempo">
-          <option value="0.8">Langsam</option>
-          <option value="0.9" selected>Normal</option>
-          <option value="1.05">Schneller</option>
+          <option value="0.85">Langsam</option>
+          <option value="1" selected>Normal</option>
+          <option value="1.15">Schneller</option>
         </select>
       </label>
     </div>
@@ -102,46 +102,59 @@
       var p = document.createElement("p"); p.textContent = t; $("story").appendChild(p); return p;
     });
 
-    var synth = window.speechSynthesis;
-    if (!synth || !window.SpeechSynthesisUtterance) {
-      $("play").classList.add("hidden"); $("stop").classList.add("hidden");
-      $("note").textContent = "Dein Browser kann leider nicht vorlesen – die Geschichte kannst du aber hier lesen.";
-      return;
-    }
+    // Vertonte MP3-Dateien (ein Absatz pro Datei). Fällt auf die Browser-Stimme zurück, falls eine Datei fehlt.
+    var synth = window.speechSynthesis, canSynth = !!(synth && window.SpeechSynthesisUtterance);
+    var audio = new Audio(); audio.preload = "auto";   // ein Element wiederverwenden (nötig für iPhone)
     $("speedWrap").classList.remove("hidden");
 
-    var idx = 0, playing = false, voice = null;
+    var idx = 0, playing = false, useSynth = false, voice = null;
+    function file(i) { return "audio/" + nr + "/" + String(i + 1).padStart(2, "0") + ".mp3"; }
+    function rate() { return parseFloat($("speed").value); }
+    function mark(i) {
+      paras.forEach(function (p, j) { p.classList.toggle("active", j === i); });
+      if (i >= 0) paras[i].scrollIntoView({ behavior: "smooth", block: "center" });
+    }
     function pickVoice() {
+      if (!canSynth) return;
       var v = synth.getVoices().filter(function (x) { return /^de/i.test(x.lang); });
       voice = v.filter(function (x) { return /de[-_]DE/i.test(x.lang); })[0] || v[0] || null;
     }
     pickVoice();
-    if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = pickVoice;
+    if (canSynth && synth.onvoiceschanged !== undefined) synth.onvoiceschanged = pickVoice;
 
-    function mark(i) {
-      paras.forEach(function (p, j) { p.classList.toggle("active", j === i); });
-      if (i >= 0) paras[i].scrollIntoView({ behavior: "smooth", block: "center" });
+    function speakSynth(i) {
+      var u = new SpeechSynthesisUtterance(s.text[i]);
+      u.lang = "de-DE"; if (voice) u.voice = voice;
+      u.rate = rate() * 0.9;
+      u.onend = function () { speak(i + 1); };
+      u.onerror = function (e) { if (e.error !== "canceled" && e.error !== "interrupted") stop(); };
+      synth.speak(u);
     }
     function speak(i) {
       if (!playing) return;
       if (i >= s.text.length) { stop(); return; }
       idx = i; mark(i);
-      var u = new SpeechSynthesisUtterance(s.text[i]);
-      u.lang = "de-DE"; if (voice) u.voice = voice;
-      u.rate = parseFloat($("speed").value);
-      u.onend = function () { speak(i + 1); };
-      u.onerror = function (e) { if (e.error !== "canceled" && e.error !== "interrupted") stop(); };
-      synth.speak(u);
+      if (useSynth) { speakSynth(i); return; }
+      audio.onended = function () { speak(i + 1); };
+      audio.onerror = function () {
+        if (canSynth) { useSynth = true; speakSynth(i); }
+        else { stop(); $("note").textContent = "Die Audiodatei konnte nicht geladen werden."; }
+      };
+      audio.src = file(i);
+      audio.playbackRate = rate();
+      var pr = audio.play();
+      if (pr && pr.catch) pr.catch(function () {});
     }
+    function halt() { audio.onended = audio.onerror = null; audio.pause(); if (canSynth) synth.cancel(); }
     function start() { playing = true; $("play").textContent = "⏸ Pause"; speak(idx); }
-    function pause() { playing = false; synth.cancel(); $("play").textContent = "▶ Weiter"; }
-    function stop() { playing = false; synth.cancel(); idx = 0; mark(-1); $("play").textContent = "▶ Vorlesen"; }
+    function pause() { playing = false; halt(); $("play").textContent = "▶ Weiter"; }
+    function stop() { playing = false; halt(); idx = 0; mark(-1); $("play").textContent = "▶ Vorlesen"; }
 
     $("play").addEventListener("click", function () { playing ? pause() : start(); });
     $("stop").addEventListener("click", stop);
-    $("speed").addEventListener("change", function () { if (playing) { synth.cancel(); speak(idx); } });
-    paras.forEach(function (p, i) { p.addEventListener("click", function () { synth.cancel(); idx = i; playing = true; $("play").textContent = "⏸ Pause"; speak(i); }); });
-    window.addEventListener("pagehide", function () { synth.cancel(); });
+    $("speed").addEventListener("change", function () { if (playing) { halt(); speak(idx); } });
+    paras.forEach(function (p, i) { p.addEventListener("click", function () { halt(); idx = i; playing = true; $("play").textContent = "⏸ Pause"; speak(i); }); });
+    window.addEventListener("pagehide", halt);
   }
 })();
 </script>
