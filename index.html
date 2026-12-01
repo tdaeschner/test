@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adventsfenster – Geschichte zum Anhören</title>
+<style>
+  :root {
+    --bg: #2b1a12; --card: #3d261a; --gold: #f6c453; --text: #fff4e0; --muted: #d9bfa0; --accent: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, "Times New Roman", serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { text-align: center; padding: 16px 0 8px; }
+  .emoji { font-size: 64px; filter: drop-shadow(0 0 16px rgba(246,196,83,.6)); }
+  .kicker { color: var(--gold); letter-spacing: .15em; text-transform: uppercase; font-size: 13px; margin: 8px 0 0; }
+  h1 { margin: 4px 0 4px; font-size: 30px; }
+  .motiv { color: var(--muted); font-style: italic; margin: 0; }
+  .player { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 16px 0 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; border-bottom: 1px solid rgba(246,196,83,.25); }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 999px; padding: 14px 26px; font-size: 18px; font-weight: bold; background: var(--gold); color: #3a2410; min-height: 48px; }
+  button.secondary { background: var(--card); color: var(--text); font-weight: normal; padding: 14px 18px; }
+  button:focus-visible, select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  select { font: inherit; background: var(--card); color: var(--text); border: 1px solid rgba(246,196,83,.4); border-radius: 8px; padding: 10px; min-height: 48px; }
+  .story { margin-top: 24px; }
+  .story p { font-size: 20px; margin: 0 0 18px; padding: 8px 12px; border-radius: 10px; border-left: 4px solid transparent; transition: background .3s; }
+  .story p.active { background: rgba(246,196,83,.14); border-left-color: var(--gold); }
+  .note { color: var(--muted); font-size: 14px; text-align: center; margin-top: 24px; }
+  .hidden { display: none; }
+  /* Übersicht */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-top: 24px; }
+  .grid a { display: block; text-align: center; background: var(--card); border: 1px solid rgba(246,196,83,.3); border-radius: 14px; padding: 18px 8px; color: var(--text); text-decoration: none; }
+  .grid a .n { color: var(--gold); font-size: 13px; }
+  .grid a .e { font-size: 40px; display: block; }
+  .back { display: inline-block; margin-top: 24px; color: var(--gold); }
+  @media (prefers-reduced-motion: reduce) { .story p { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="emoji" id="emoji">🎄</div>
+    <p class="kicker" id="kicker">Unser Adventsfenster</p>
+    <h1 id="titel">Adventsfenster</h1>
+    <p class="motiv" id="motiv"></p>
+  </header>
+
+  <!-- Ansicht: einzelne Geschichte -->
+  <section id="storyView" class="hidden">
+    <div class="player">
+      <button id="play" type="button">▶ Vorlesen</button>
+      <button id="stop" type="button" class="secondary" aria-label="Stopp">■ Stopp</button>
+      <label class="hidden" id="speedWrap"><span class="hidden">Tempo</span>
+        <select id="speed" aria-label="Lesetempo">
+          <option value="0.8">Langsam</option>
+          <option value="0.9" selected>Normal</option>
+          <option value="1.05">Schneller</option>
+        </select>
+      </label>
+    </div>
+    <div class="story" id="story"></div>
+    <p class="note" id="note"></p>
+    <a class="back" href="./">← Alle Adventsfenster</a>
+  </section>
+
+  <!-- Ansicht: Übersicht -->
+  <section id="listView" class="hidden">
+    <p style="text-align:center">Scanne den QR-Code an einem Fenster, um die passende Geschichte zu hören.</p>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+
+<script src="stories.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var stories = window.STORIES || {};
+  var nr = new URLSearchParams(location.search).get("fenster");
+  var s = nr && stories[nr];
+
+  if (!s) { renderList(); return; }
+  renderStory(nr, s);
+
+  function renderList() {
+    $("listView").classList.remove("hidden");
+    $("titel").textContent = "Adventsfenster";
+    Object.keys(stories).sort(function (a, b) { return a - b; }).forEach(function (k) {
+      var a = document.createElement("a");
+      a.href = "?fenster=" + k;
+      a.innerHTML = '<span class="n">Fenster ' + k + '</span><span class="e">' + stories[k].emoji + '</span>' + stories[k].titel;
+      $("grid").appendChild(a);
+    });
+  }
+
+  function renderStory(nr, s) {
+    $("storyView").classList.remove("hidden");
+    document.title = s.titel + " – Adventsfenster " + nr;
+    $("emoji").textContent = s.emoji;
+    $("kicker").textContent = "Adventsfenster Nr. " + nr;
+    $("titel").textContent = s.titel;
+    $("motiv").textContent = s.motiv || "";
+    var paras = s.text.map(function (t) {
+      var p = document.createElement("p"); p.textContent = t; $("story").appendChild(p); return p;
+    });
+
+    var synth = window.speechSynthesis;
+    if (!synth || !window.SpeechSynthesisUtterance) {
+      $("play").classList.add("hidden"); $("stop").classList.add("hidden");
+      $("note").textContent = "Dein Browser kann leider nicht vorlesen – die Geschichte kannst du aber hier lesen.";
+      return;
+    }
+    $("speedWrap").classList.remove("hidden");
+
+    var idx = 0, playing = false, voice = null;
+    function pickVoice() {
+      var v = synth.getVoices().filter(function (x) { return /^de/i.test(x.lang); });
+      voice = v.filter(function (x) { return /de[-_]DE/i.test(x.lang); })[0] || v[0] || null;
+    }
+    pickVoice();
+    if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = pickVoice;
+
+    function mark(i) {
+      paras.forEach(function (p, j) { p.classList.toggle("active", j === i); });
+      if (i >= 0) paras[i].scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function speak(i) {
+      if (!playing) return;
+      if (i >= s.text.length) { stop(); return; }
+      idx = i; mark(i);
+      var u = new SpeechSynthesisUtterance(s.text[i]);
+      u.lang = "de-DE"; if (voice) u.voice = voice;
+      u.rate = parseFloat($("speed").value);
+      u.onend = function () { speak(i + 1); };
+      u.onerror = function (e) { if (e.error !== "canceled" && e.error !== "interrupted") stop(); };
+      synth.speak(u);
+    }
+    function start() { playing = true; $("play").textContent = "⏸ Pause"; speak(idx); }
+    function pause() { playing = false; synth.cancel(); $("play").textContent = "▶ Weiter"; }
+    function stop() { playing = false; synth.cancel(); idx = 0; mark(-1); $("play").textContent = "▶ Vorlesen"; }
+
+    $("play").addEventListener("click", function () { playing ? pause() : start(); });
+    $("stop").addEventListener("click", stop);
+    $("speed").addEventListener("change", function () { if (playing) { synth.cancel(); speak(idx); } });
+    paras.forEach(function (p, i) { p.addEventListener("click", function () { synth.cancel(); idx = i; playing = true; $("play").textContent = "⏸ Pause"; speak(i); }); });
+    window.addEventListener("pagehide", function () { synth.cancel(); });
+  }
+})();
+</script>
+</body>
+</html>
