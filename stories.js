@@ -20,6 +20,25 @@ window.STORIES = {
       "Wenn du heute Abend an einem leuchtenden Fenster vorbeigehst, dann denk an Mathilda. Und vielleicht machst du auch jemandem ein kleines Licht an.",
       "Eine schöne Adventszeit!"
     ]
+  },
+  2: {
+    emoji: "⭐",
+    titel: "Der Stern, der alle Farben sammelte",
+    motiv: "Der bunte Stern im Fenster",
+    text: [
+      "Hoch oben am Winterhimmel, zwischen all den funkelnden Sternen, hing einmal ein ganz kleiner Stern. Er war nicht golden und nicht silbern. Er war blass und durchsichtig wie ein Hauch.",
+      "Wenn die anderen Sterne leuchteten, glitzerte jeder in seiner eigenen Farbe. Nur der kleine Stern wusste nicht, welche Farbe seine war.",
+      "Da beschloss er, sich auf den Weg zu machen und seine Farben zu suchen. Er ließ sich ganz sachte hinab zur Erde gleiten, vorbei an Wolken und Schneeflocken.",
+      "Als Erstes kam er an einem Garten vorbei, in dem noch die letzten Herbstblätter hingen. Sie leuchteten orange wie kleine Flammen. „Darf ich ein bisschen von dir mitnehmen?“, fragte der Stern. „Aber gern“, raschelten die Blätter. Und schon trug er ein warmes Orange.",
+      "Am Zaun wuchs ein Busch voller Hagebutten, so rot wie Äpfel. „Nimm nur“, sagten die Beeren. „Rot ist die Farbe von Wärme und von Herzen.“ Der Stern strahlte und trug nun auch ein leuchtendes Rot.",
+      "Im Wald standen die Tannen. Sie waren das ganze Jahr grün geblieben, auch im tiefsten Winter. „Grün heißt: Es gibt immer Hoffnung“, flüsterten sie. Da bekam der Stern ein frisches, helles Grün.",
+      "Und als es Abend wurde, schaute der Stern in den tiefen Nachthimmel und nahm ein wenig vom Dunkelblau mit. Denn auch die Nacht gehört dazu, sagte er sich. Ohne sie könnte man kein Licht sehen.",
+      "Jetzt war der kleine Stern ganz bunt, aus lauter Zacken in Rot, Orange, Grün und Blau. Aber in seiner Mitte war noch ein kleiner, leerer Kreis, durchsichtig und klar. „Was gehört wohl dorthin?“, fragte er sich.",
+      "Er kam in ein kleines Dorf, wo an einer Straße ein Haus mit einem Fenster stand. Darin saß ein Kind und schaute traurig hinaus. „Ich wünschte, es wäre schon Weihnachten“, seufzte es.",
+      "Da wusste der Stern, was in seine Mitte gehörte. Er setzte sich ans Fenster, und die Dämmerung schimmerte durch seinen klaren Kreis, hell und freundlich.",
+      "Das Kind lächelte. Es sah die Farben tanzen: das Orange der Blätter, das Rot der Beeren, das Grün der Tannen und das Blau der Nacht. Und in der Mitte sah es das Licht.",
+      "Seitdem weiß der kleine Stern, welche Farbe seine ist. Es ist keine einzige. Seine Farbe ist: alle zusammen, mit Platz in der Mitte für alle, die vorbeikommen.",
+      "Wenn du heute an einem bunten Stern im Fenster vorbeigehst, dann bleib einen Moment stehen. Vielleicht hat er genau auf dich gewartet. Eine schöne Adventszeit!"
+    ]
   }
-  // 2: { emoji: "⭐", titel: "...", motiv: "...", text: ["Absatz 1", "Absatz 2"] },
 };
