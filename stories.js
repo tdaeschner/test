@@ -1,8 +1,10 @@
 // Alle Fenster-Geschichten. Neues Fenster = neuer Eintrag mit der nächsten Nummer.
 // Der QR-Code für Fenster N führt auf  <BASIS-URL>/?fenster=N
+// "stimme" = Gemini-Stimme für die Vertonung. Reihenfolge der Fenster: Charon, Gacrux, Algieba, Sulafat, dann wieder von vorn.
 window.STORIES = {
   1: {
     emoji: "🏠",
+    stimme: "Charon",
     titel: "Das Lebkuchenhäuschen",
     motiv: "Das Häuschen mit den leuchtenden Fenstern",
     text: [
@@ -23,6 +25,7 @@ window.STORIES = {
   },
   2: {
     emoji: "⭐",
+    stimme: "Gacrux",
     titel: "Der Stern, der alle Farben sammelte",
     motiv: "Der bunte Stern im Fenster",
     text: [
