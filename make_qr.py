@@ -24,3 +24,9 @@ for n in nummern:
     qr.save(out / f"fenster-{n}.svg", scale=10, border=4, dark="#2b1a12")
     qr.save(out / f"fenster-{n}.png", scale=20, border=4, dark="#2b1a12")
     print(f"Fenster {n}: {url}")
+
+# Ein Sammel-QR-Code, der immer das aktuellste Fenster zeigt
+qr = segno.make(base, error="q")
+qr.save(out / "aktuell.svg", scale=10, border=4, dark="#2b1a12")
+qr.save(out / "aktuell.png", scale=20, border=4, dark="#2b1a12")
+print(f"Sammel-QR (immer das neueste Fenster): {base}")

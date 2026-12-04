@@ -31,6 +31,10 @@
   .grid a { display: block; text-align: center; background: var(--card); border: 1px solid rgba(246,196,83,.3); border-radius: 14px; padding: 18px 8px; color: var(--text); text-decoration: none; }
   .grid a .n { color: var(--gold); font-size: 13px; }
   .grid a .e { font-size: 40px; display: block; }
+  .nav { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .nav a { min-width: 56px; padding: 8px 14px; border-radius: 999px; text-align: center; text-decoration: none; color: var(--text); background: var(--card); border: 1px solid rgba(246,196,83,.3); }
+  .nav a[aria-current="page"] { background: var(--gold); color: #3a2410; font-weight: bold; }
+  .nav a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   .back { display: inline-block; margin-top: 24px; color: var(--gold); }
   @media (prefers-reduced-motion: reduce) { .story p { transition: none; } }
 </style>
@@ -42,10 +46,11 @@
     <p class="kicker" id="kicker">Unser Adventsfenster</p>
     <h1 id="titel">Adventsfenster</h1>
     <p class="motiv" id="motiv"></p>
+    <nav class="nav" id="nav" aria-label="Adventsfenster"></nav>
   </header>
 
   <!-- Ansicht: einzelne Geschichte -->
-  <section id="storyView" class="hidden">
+  <section id="storyView">
     <div class="player">
       <button id="play" type="button">▶ Vorlesen</button>
       <button id="stop" type="button" class="secondary" aria-label="Stopp">■ Stopp</button>
@@ -59,14 +64,8 @@
     </div>
     <div class="story" id="story"></div>
     <p class="note" id="note"></p>
-    <a class="back" href="./">← Alle Adventsfenster</a>
   </section>
 
-  <!-- Ansicht: Übersicht -->
-  <section id="listView" class="hidden">
-    <p style="text-align:center">Scanne den QR-Code an einem Fenster, um die passende Geschichte zu hören.</p>
-    <div class="grid" id="grid"></div>
-  </section>
 </main>
 
 <script src="stories.js"></script>
@@ -74,20 +73,21 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var stories = window.STORIES || {};
+  var keys = Object.keys(stories).sort(function (a, b) { return a - b; });
+  var newest = keys[keys.length - 1];
   var nr = new URLSearchParams(location.search).get("fenster");
-  var s = nr && stories[nr];
+  if (!nr || !stories[nr]) nr = newest;       // ohne (gültige) Angabe: aktuellstes Fenster
+  renderNav(nr);
+  renderStory(nr, stories[nr]);
 
-  if (!s) { renderList(); return; }
-  renderStory(nr, s);
-
-  function renderList() {
-    $("listView").classList.remove("hidden");
-    $("titel").textContent = "Adventsfenster";
-    Object.keys(stories).sort(function (a, b) { return a - b; }).forEach(function (k) {
+  function renderNav(current) {
+    keys.forEach(function (k) {
       var a = document.createElement("a");
-      a.href = "?fenster=" + k;
-      a.innerHTML = '<span class="n">Fenster ' + k + '</span><span class="e">' + stories[k].emoji + '</span>' + stories[k].titel;
-      $("grid").appendChild(a);
+      a.href = k === newest ? "./" : "?fenster=" + k;   // das neueste ist zugleich die Startseite
+      a.textContent = stories[k].emoji + " " + k;
+      a.setAttribute("aria-label", "Fenster " + k + ": " + stories[k].titel);
+      if (k === current) a.setAttribute("aria-current", "page");
+      $("nav").appendChild(a);
     });
   }
 
@@ -169,6 +169,11 @@
       });
     });
     window.addEventListener("pagehide", halt);
+
+    // Automatisch starten, falls der Browser es erlaubt (meist erst nach einem Tipp, dann bleibt der Knopf)
+    audio.playbackRate = rate();
+    var ap = audio.play();
+    if (ap && ap.then) ap.then(function () { playing = true; label("⏸ Pause"); }).catch(function () {});
   }
 })();
 </script>
