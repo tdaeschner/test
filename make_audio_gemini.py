@@ -11,6 +11,7 @@ Benötigt: node, ffmpeg, Google-Key mit Abrechnung (der Gratis-Tarif erlaubt nur
 Rohdaten der einzelnen Absätze werden in RAW_DIR (Standard: audio_raw/) zwischengespeichert, ein Abbruch kann fortgesetzt werden.
 """
 import base64, json, os, subprocess, sys, time, wave, urllib.request, urllib.error
+import numpy as np
 from pathlib import Path
 
 MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
@@ -42,6 +43,33 @@ def clip(pcm_file, wav_file):
        "-ar", str(RATE), "-ac", "1", str(wav_file))
     with wave.open(str(wav_file)) as w: return w.readframes(w.getnframes())
 
+def grundton(pcm_file):
+    """Mittlere Stimmhöhe (Hz) eines Absatzes. Dient dazu, Ausreißer zu finden: bei Einzelanfragen
+    klingt die Stimme manchmal deutlich höher oder tiefer als der Rest."""
+    x = np.frombuffer(pcm_file.read_bytes(), dtype=np.int16).astype(float) / 32768
+    fl, hop, lo, hi = int(.04 * RATE), int(.02 * RATE), int(RATE / 300), int(RATE / 70); vals = []
+    for st in range(0, len(x) - fl, hop):
+        fr = x[st:st + fl] - x[st:st + fl].mean()
+        if np.sqrt((fr ** 2).mean()) < 0.01: continue
+        ac = np.correlate(fr, fr, "full")[fl - 1:]; ac /= ac[0] + 1e-9
+        k = lo + int(np.argmax(ac[lo:hi]))
+        if ac[k] > 0.5: vals.append(RATE / k)
+    return float(np.median(vals)) if vals else 0.0
+
+TOLERANZ = 0.12   # erlaubte Abweichung vom Median der Geschichte
+
+def konsistent(nr, s):
+    """Sorgt dafür, dass alle Absätze einer Geschichte gleich klingen: Ausreißer werden neu gesprochen."""
+    n = len(s["text"])
+    for runde in range(6):
+        hz = [grundton(RAW / f"{nr}_{i+1:02d}.pcm") for i in range(n)]; med = float(np.median(hz))
+        schlecht = [i for i, v in enumerate(hz) if abs(v - med) > TOLERANZ * med]
+        print(f"  Stimmhöhe Median {med:.0f} Hz, Ausreißer: {[(i+1, round(hz[i])) for i in schlecht] or 'keine'}")
+        if not schlecht: return
+        for i in schlecht:
+            (RAW / f"{nr}_{i+1:02d}.pcm").unlink(); synth(s["text"][i], s["stimme"], RAW / f"{nr}_{i+1:02d}.pcm")
+    print("  Hinweis: nicht alle Ausreißer ließen sich beseitigen, bitte anhören.")
+
 stories = json.loads(subprocess.check_output(
     ["node", "-e", "global.window={};eval(require('fs').readFileSync('stories.js','utf8'));console.log(JSON.stringify(window.STORIES))"]))
 Path("audio").mkdir(exist_ok=True)
@@ -51,6 +79,9 @@ for nr in (sys.argv[1:] or sorted(stories, key=int)):
     for i, text in enumerate(s["text"]):
         pcm = RAW / f"{nr}_{i+1:02d}.pcm"
         if not pcm.exists(): synth(text, s["stimme"], pcm)
+    konsistent(nr, s)
+    for i, text in enumerate(s["text"]):
+        pcm = RAW / f"{nr}_{i+1:02d}.pcm"
         data = clip(pcm, RAW / f"{nr}_{i+1:02d}.wav")
         starts.append(round(t, 2)); frames.append(data); dur = len(data) / 2 / RATE
         frames.append(b"\x00\x00" * int(RATE * PAUSE)); t += dur + PAUSE
