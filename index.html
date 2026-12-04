@@ -102,18 +102,34 @@
       var p = document.createElement("p"); p.textContent = t; $("story").appendChild(p); return p;
     });
 
-    // Vertonte MP3-Dateien (ein Absatz pro Datei). Fällt auf die Browser-Stimme zurück, falls eine Datei fehlt.
+    // Eine durchgehende Aufnahme je Geschichte (audio/N.mp3) plus Startzeiten der Absätze (audio/N.json) zum Mitmarkieren.
+    // Fehlt die Aufnahme, liest die Browser-Stimme als Reserve vor.
     var synth = window.speechSynthesis, canSynth = !!(synth && window.SpeechSynthesisUtterance);
-    var audio = new Audio(); audio.preload = "auto";   // ein Element wiederverwenden (nötig für iPhone)
+    var audio = new Audio(); audio.preload = "auto"; audio.src = "audio/" + nr + ".mp3";
     $("speedWrap").classList.remove("hidden");
 
-    var idx = 0, playing = false, useSynth = false, voice = null, timer = null;
-    function file(i) { return "audio/" + nr + "/" + String(i + 1).padStart(2, "0") + ".mp3"; }
+    var starts = null, active = -1, playing = false, useSynth = false, voice = null, idx = 0;
+    fetch("audio/" + nr + ".json").then(function (r) { return r.json(); }).then(function (j) { starts = j.starts; }).catch(function () {});
     function rate() { return parseFloat($("speed").value); }
     function mark(i) {
+      if (i === active) return; active = i;
       paras.forEach(function (p, j) { p.classList.toggle("active", j === i); });
       if (i >= 0) paras[i].scrollIntoView({ behavior: "smooth", block: "center" });
     }
+    function label(t) { $("play").textContent = t; }
+
+    audio.addEventListener("timeupdate", function () {
+      if (useSynth || !starts) return;
+      var i = 0; while (i + 1 < starts.length && audio.currentTime >= starts[i + 1]) i++;
+      mark(i);
+    });
+    audio.addEventListener("ended", function () { playing = false; audio.currentTime = 0; mark(-1); label("▶ Vorlesen"); });
+    audio.addEventListener("error", function () {
+      if (!playing) return;
+      if (canSynth) { useSynth = true; speakSynth(idx); } else { stop(); $("note").textContent = "Die Audiodatei konnte nicht geladen werden."; }
+    });
+
+    // Reserve: Browser-Stimme
     function pickVoice() {
       if (!canSynth) return;
       var v = synth.getVoices().filter(function (x) { return /^de/i.test(x.lang); });
@@ -121,39 +137,37 @@
     }
     pickVoice();
     if (canSynth && synth.onvoiceschanged !== undefined) synth.onvoiceschanged = pickVoice;
-
     function speakSynth(i) {
+      if (!playing) return;
+      if (i >= s.text.length) { stop(); return; }
+      idx = i; active = -1; mark(i);
       var u = new SpeechSynthesisUtterance(s.text[i]);
-      u.lang = "de-DE"; if (voice) u.voice = voice;
-      u.rate = rate() * 0.9;
-      u.onend = function () { speak(i + 1); };
+      u.lang = "de-DE"; if (voice) u.voice = voice; u.rate = rate() * 0.9;
+      u.onend = function () { speakSynth(i + 1); };
       u.onerror = function (e) { if (e.error !== "canceled" && e.error !== "interrupted") stop(); };
       synth.speak(u);
     }
-    function speak(i) {
-      if (!playing) return;
-      if (i >= s.text.length) { stop(); return; }
-      idx = i; mark(i);
-      if (useSynth) { speakSynth(i); return; }
-      audio.onended = function () { timer = setTimeout(function () { speak(i + 1); }, 700); };  // kurze Atempause
-      audio.onerror = function () {
-        if (canSynth) { useSynth = true; speakSynth(i); }
-        else { stop(); $("note").textContent = "Die Audiodatei konnte nicht geladen werden."; }
-      };
-      audio.src = file(i);
+
+    function halt() { audio.pause(); if (canSynth) synth.cancel(); }
+    function start() {
+      playing = true; label("⏸ Pause");
+      if (useSynth) { speakSynth(idx); return; }
       audio.playbackRate = rate();
-      var pr = audio.play();
-      if (pr && pr.catch) pr.catch(function () {});
+      var pr = audio.play(); if (pr && pr.catch) pr.catch(function () {});
     }
-    function halt() { clearTimeout(timer); audio.onended = audio.onerror = null; audio.pause(); if (canSynth) synth.cancel(); }
-    function start() { playing = true; $("play").textContent = "⏸ Pause"; speak(idx); }
-    function pause() { playing = false; halt(); $("play").textContent = "▶ Weiter"; }
-    function stop() { playing = false; halt(); idx = 0; mark(-1); $("play").textContent = "▶ Vorlesen"; }
+    function pause() { playing = false; halt(); label("▶ Weiter"); }
+    function stop() { playing = false; halt(); idx = 0; try { audio.currentTime = 0; } catch (e) {} mark(-1); label("▶ Vorlesen"); }
 
     $("play").addEventListener("click", function () { playing ? pause() : start(); });
     $("stop").addEventListener("click", stop);
-    $("speed").addEventListener("change", function () { if (playing) { halt(); speak(idx); } });
-    paras.forEach(function (p, i) { p.addEventListener("click", function () { halt(); idx = i; playing = true; $("play").textContent = "⏸ Pause"; speak(i); }); });
+    $("speed").addEventListener("change", function () { audio.playbackRate = rate(); if (playing && useSynth) { synth.cancel(); speakSynth(idx); } });
+    paras.forEach(function (p, i) {
+      p.addEventListener("click", function () {
+        halt(); idx = i;
+        if (!useSynth && starts) audio.currentTime = starts[i];
+        start();
+      });
+    });
     window.addEventListener("pagehide", halt);
   }
 })();
