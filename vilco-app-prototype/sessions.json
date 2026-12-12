@@ -1,0 +1,25 @@
+{
+ "day": "Beispieltag",
+ "sessions": [
+  {"id": "p1", "title": "Panel Beispiel 1", "type": "panel", "room": "e1_haupthalle", "start": "10:00", "end": "11:00", "status": "scheduled"},
+  {"id": "p2", "title": "Panel Beispiel 2", "type": "panel", "room": "e1_haupthalle", "start": "11:30", "end": "12:30", "status": "scheduled"},
+  {"id": "p3", "title": "Panel Beispiel 3", "type": "panel", "room": "e1_haupthalle", "start": "14:00", "end": "15:00", "status": "scheduled", "demoMove": "e2_osthalle"},
+  {"id": "p4", "title": "Panel Beispiel 4", "type": "panel", "room": "e1_haupthalle", "start": "15:30", "end": "16:30", "status": "scheduled"},
+  {"id": "p5", "title": "Panel Beispiel 5", "type": "panel", "room": "e1_nebenhaus_saal", "start": "13:00", "end": "14:00", "status": "scheduled"},
+  {"id": "p6", "title": "Panel Beispiel 6", "type": "panel", "room": "e1_nebenhaus_saal", "start": "14:30", "end": "15:30", "status": "scheduled"},
+  {"id": "f1", "title": "Fotostudio Slot A", "type": "foto", "room": "e2_westhalle", "start": "10:00", "end": "12:00", "status": "scheduled"},
+  {"id": "f2", "title": "Fotostudio Slot B", "type": "foto", "room": "e2_westhalle", "start": "12:30", "end": "14:30", "status": "scheduled"},
+  {"id": "f3", "title": "Fotostudio Slot C", "type": "foto", "room": "e2_westhalle", "start": "14:30", "end": "17:00", "status": "scheduled"},
+  {"id": "f4", "title": "Fotostudio Slot D", "type": "foto", "room": "e1_nebenhaus_sued", "start": "13:00", "end": "16:00", "status": "scheduled"},
+  {"id": "w1", "title": "Workshop Beispiel 1", "type": "workshop", "room": "e1_west", "start": "11:00", "end": "12:30", "status": "scheduled"},
+  {"id": "w2", "title": "Workshop Beispiel 2", "type": "workshop", "room": "e1_west", "start": "13:30", "end": "15:00", "status": "scheduled"},
+  {"id": "w3", "title": "Workshop Beispiel 3", "type": "workshop", "room": "e1_nebenhaus_nord", "start": "14:00", "end": "16:00", "status": "scheduled"},
+  {"id": "w4", "title": "Workshop Beispiel 4", "type": "workshop", "room": "e1_nebenhaus_sued", "start": "10:30", "end": "12:00", "status": "scheduled"},
+  {"id": "s1", "title": "Ausstellerbereich", "type": "sonst", "room": "e2_innenhof", "start": "10:00", "end": "18:00", "status": "scheduled"},
+  {"id": "s2", "title": "Signierstunde Beispiel 1", "type": "sonst", "room": "e2_osthalle", "start": "12:00", "end": "13:00", "status": "scheduled"},
+  {"id": "s3", "title": "Signierstunde Beispiel 2", "type": "sonst", "room": "e2_osthalle", "start": "16:00", "end": "17:00", "status": "scheduled"},
+  {"id": "s4", "title": "Einlass und Kasse", "type": "sonst", "room": "e2_eingang", "start": "09:30", "end": "18:00", "status": "scheduled"},
+  {"id": "s5", "title": "Gastro", "type": "sonst", "room": "e1_foyer", "start": "11:00", "end": "18:00", "status": "scheduled"},
+  {"id": "s6", "title": "Kostümwettbewerb Beispiel", "type": "sonst", "room": "e1_haupthalle", "start": "17:00", "end": "18:00", "status": "scheduled"}
+ ]
+}
