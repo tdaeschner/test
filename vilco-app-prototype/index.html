@@ -171,10 +171,7 @@ textarea.json{width:100%;height:150px;border:1px solid var(--line);border-radius
 
   <div id="stage">
     <svg id="map" role="group" aria-label="Hallenplan, zwei Ebenen" xmlns="http://www.w3.org/2000/svg"></svg>
-    <div class="tabs" role="tablist" aria-label="Ebene">
-      <button class="tab" role="tab" data-level="e1" aria-selected="true">Ebene 1<span class="n"></span></button>
-      <button class="tab" role="tab" data-level="e2" aria-selected="false">Ebene 2<span class="n"></span></button>
-    </div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Ebene"></div>
     <div class="zoom">
       <button id="zin" aria-label="Vergrößern">+</button>
       <button id="zout" aria-label="Verkleinern">−</button>
@@ -207,15 +204,12 @@ textarea.json{width:100%;height:150px;border:1px solid var(--line);border-radius
 const $ = (s, r = document) => r.querySelector(s);
 const SVGNS = 'http://www.w3.org/2000/svg';
 const TYPES = { panel:{label:'Panel'}, foto:{label:'Fotostudio'}, workshop:{label:'Workshop'}, sonst:{label:'Sonstiges'} };
-const LEVELS = [
-  { id:'e1', name:'Ebene 1', img:'assets/ebene-1.webp', box:{x:31, y:158, w:1137, h:479} },
-  { id:'e2', name:'Ebene 2', img:'assets/ebene-2.webp', box:{x:108, y:584, w:1028, h:578} }
-];
+const LEVELS = [];   // aus rooms.json: Boden- und Wandbild je Ebene
 const LS_KEY = 'hallenplan-zonen';
 const DAY0 = 540, DAY1 = 1140, TOP_PAD = 62;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const S = { rooms:[], rev:0, sessions:[], level:'e1', mode:'demo', demo:850, filter:new Set(Object.keys(TYPES)),
+const S = { rooms:[], groups:{}, levelsRaw:[], rev:0, sessions:[], level:'e1', mode:'demo', demo:850, filter:new Set(Object.keys(TYPES)),
   sel:null, moved:new Set(), editor:false, draw:null, playing:false, loadError:'' };
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -228,7 +222,8 @@ async function getJSON(url){ const r = await fetch(url, { cache:'no-store' }); i
 
 async function loadRooms(ignoreLocal){
   const file = await getJSON('rooms.json');
-  S.rev = file.rev; S.rooms = file.rooms;
+  S.rev = file.rev; S.rooms = file.rooms; S.groups = file.groups || {}; S.levelsRaw = file.levels;
+  LEVELS.splice(0, LEVELS.length, ...file.levels.map(l => ({ id:l.id, name:l.name, floor:l.floor, walls:l.walls, box:{ x:0, y:0, w:l.w, h:l.h } })));
   if (!ignoreLocal) {
     try {
       const ls = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
@@ -246,16 +241,19 @@ async function loadSessions(){
 
 /* ---------- Auswahl und Zeitlogik ---------- */
 const roomById = id => S.rooms.find(r => r.id === id);
+const expand = id => S.groups[id] ? S.groups[id].rooms : [id];
+const placeName = id => S.groups[id] ? S.groups[id].name : ((roomById(id) || {}).name || 'Unbekannter Raum');
+const polyArea = p => Math.abs(p.reduce((a, q, i) => { const n = p[(i + 1) % p.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0) / 2);
 const effRoom = s => (S.moved.has(s.id) && s.demoMove) ? s.demoMove : s.room;
 const nowMin = () => { if (S.mode === 'demo') return S.demo; const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const isLive = (s, t) => s.status !== 'cancelled' && toMin(s.start) <= t && t < toMin(s.end);
 const liveNow = t => S.sessions.filter(s => isLive(s, t) && S.filter.has(s.type));
-function liveByRoom(t){ const m = new Map(); for (const s of liveNow(t)) { const id = effRoom(s); if (!m.has(id)) m.set(id, []); m.get(id).push(s); } return m; }
+function liveByRoom(t){ const m = new Map(); for (const s of liveNow(t)) for (const id of expand(effRoom(s))) { if (!m.has(id)) m.set(id, []); m.get(id).push(s); } return m; }
 const levelName = id => (LEVELS.find(l => l.id === id) || {}).name || '';
 
 /* ---------- Karte ---------- */
 const stage = $('#stage'), svg = $('#map');
-let gZones, gLabels, gEdit, inited = false, lastZoomed = false;
+let gZones, gLabels, gEdit, inited = false, lastZoomed = false, lastByRoom = new Map(), lblScale = 0;
 const view = { cx:0, cy:0, s:1 };
 
 function el(name, attrs, parent){ const e = document.createElementNS(SVGNS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
@@ -273,9 +271,11 @@ function centroid(poly){
 function buildMap(){
   const lv = LEVELS.find(l => l.id === S.level);
   svg.textContent = '';
-  el('image', { href:lv.img, x:lv.box.x, y:lv.box.y, width:lv.box.w, height:lv.box.h, class:'plan' }, svg);
-  gZones = el('g', {}, svg); gLabels = el('g', {}, svg); gEdit = el('g', {}, svg);
-  for (const r of S.rooms.filter(r => r.level === S.level)) {
+  el('image', { href:lv.floor, x:0, y:0, width:lv.box.w, height:lv.box.h, class:'plan' }, svg);
+  gZones = el('g', {}, svg);
+  el('image', { href:lv.walls, x:0, y:0, width:lv.box.w, height:lv.box.h, class:'plan' }, svg);
+  gLabels = el('g', {}, svg); gEdit = el('g', {}, svg);
+  for (const r of S.rooms.filter(r => r.level === S.level).sort((a, b) => polyArea(b.poly) - polyArea(a.poly))) {
     const p = el('polygon', { class:'zone', points:ptsAttr(r.poly), 'data-room':r.id, tabindex:'0', role:'button' }, gZones);
     p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRoom(r.id, !S.editor); } });
   }
@@ -299,6 +299,7 @@ function applyView(){
   scaleHandles();
   const z = view.s > fitScale() * 1.7;
   if (z !== lastZoomed) { lastZoomed = z; paint(); }
+  else if (gLabels && lblScale && Math.abs(Math.log(view.s / lblScale)) > 0.1) paintLabels();
 }
 
 let anim = 0;
@@ -392,6 +393,24 @@ function selectRoom(id, focus){
 }
 
 /* ---------- Zeichnen ---------- */
+/* Beschriftungen: nach Rang (gewählt, aktiv, größer) setzen und überlappende weglassen */
+function paintLabels(){
+  gLabels.textContent = ''; lblScale = view.s;
+  const by = lastByRoom, rank = r => (S.sel === r.id ? 2 : 0) + (by.get(r.id) ? 1 : 0);
+  const cand = S.rooms.filter(r => r.level === S.level && (S.editor || lastZoomed || S.sel === r.id || by.get(r.id)))
+    .sort((a, b) => rank(b) - rank(a) || polyArea(b.poly) - polyArea(a.poly));
+  const placed = [], pad = 4 / view.s;
+  for (const r of cand) {
+    const live = by.get(r.id), [x, y] = r.label || centroid(r.poly);
+    const t1 = el('text', { x, y, class:'lbl' + (live ? ' on' : '') }, gLabels);
+    el('tspan', { x }, t1).textContent = r.name;
+    if (live && (lastZoomed || S.sel === r.id)) { const t2 = el('tspan', { x, dy:'1.25em', class:'sub' }, t1); t2.textContent = TYPES[live[0].type].label + (live.length > 1 ? ' +' + (live.length - 1) : '') + ' · bis ' + live[0].end; }
+    const bb = t1.getBBox();
+    if (S.sel !== r.id && placed.some(q => bb.x < q.x + q.width + pad && bb.x + bb.width + pad > q.x && bb.y < q.y + q.height + pad && bb.y + bb.height + pad > q.y)) { t1.remove(); continue; }
+    placed.push(bb);
+  }
+}
+
 function paint(){
   if (!gZones) return;
   const t = nowMin(), byRoom = liveByRoom(t);
@@ -402,15 +421,7 @@ function paint(){
     p.style.setProperty('--c', first ? `var(--${first.type})` : 'transparent');
     p.setAttribute('aria-label', r.name + (first ? `: ${TYPES[first.type].label} bis ${first.end}` : ': derzeit kein Programm'));
   }
-  gLabels.textContent = '';
-  for (const r of S.rooms.filter(r => r.level === S.level)) {
-    const live = byRoom.get(r.id);
-    if (!live && S.sel !== r.id && !lastZoomed && !S.editor) continue;
-    const [x, y] = r.label || centroid(r.poly);
-    const t1 = el('text', { x, y, class:'lbl' + (live ? ' on' : '') }, gLabels);
-    el('tspan', { x }, t1).textContent = r.name;
-    if (live && (lastZoomed || S.sel === r.id || S.editor)) { const t2 = el('tspan', { x, dy:'1.25em', class:'sub' }, t1); t2.textContent = TYPES[live[0].type].label + (live.length > 1 ? ' +' + (live.length - 1) : '') + ' · bis ' + live[0].end; }
-  }
+  lastByRoom = byRoom; paintLabels();
   paintEdit();
   document.querySelectorAll('.tab').forEach(b => {
     const lv = b.dataset.level; let n = 0;
@@ -426,7 +437,7 @@ function paint(){
 
 /* ---------- Programm-Sheet ---------- */
 function card(s, t, kind){
-  const rid = effRoom(s), r = roomById(rid), a = toMin(s.start), b = toMin(s.end);
+  const rid = expand(effRoom(s))[0], r = roomById(rid), a = toMin(s.start), b = toMin(s.end);
   const moved = S.moved.has(s.id) && s.demoMove;
   const pct = Math.max(0, Math.min(100, (t - a) / (b - a) * 100));
   const when = kind === 'next' ? `in ${a - t} Min.` : `${s.start}–${s.end}`;
@@ -434,7 +445,7 @@ function card(s, t, kind){
     <span class="stripe"></span>
     <span class="row"><span class="tag type">${TYPES[s.type].label}</span>${moved ? '<span class="tag warn">Raum geändert</span>' : ''}<span class="time2">${when}</span></span>
     <strong>${esc(s.title)}</strong>
-    <span class="where">${esc(r ? r.name : 'Unbekannter Raum')}${r ? ' · ' + levelName(r.level) : ''}${kind === 'next' ? ' · ' + s.start + '–' + s.end : ''}</span>
+    <span class="where">${esc(placeName(effRoom(s)))}${r ? ' · ' + levelName(r.level) : ''}${kind === 'next' ? ' · ' + s.start + '–' + s.end : ''}</span>
     ${kind === 'live' ? `<span class="prog" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ''}
   </button>`;
 }
@@ -450,14 +461,14 @@ function listView(t){
 }
 function roomView(id, t){
   const r = roomById(id); if (!r) return listView(t);
-  const list = S.sessions.filter(s => effRoom(s) === id && s.status !== 'cancelled').sort((x, y) => toMin(x.start) - toMin(y.start));
+  const list = S.sessions.filter(s => expand(effRoom(s)).includes(id) && s.status !== 'cancelled').sort((x, y) => toMin(x.start) - toMin(y.start));
   const items = list.map(s => {
     const a = toMin(s.start), b = toMin(s.end), st = t >= b ? 'past' : (t >= a ? 'now' : 'next');
     const label = { past:'vorbei', now:'läuft', next:'folgt' }[st];
     const moved = S.moved.has(s.id) && s.demoMove;
     return `<li class="tli ${st}" style="--c:var(--${s.type})"><span class="tt">${s.start}–${s.end}</span><span class="tb"><strong>${esc(s.title)}</strong><span class="row"><span class="tag type">${TYPES[s.type].label}</span><span class="state ${st}">${label}</span>${moved ? '<span class="tag warn">Raum geändert</span>' : ''}</span></span></li>`;
   }).join('');
-  return `<button class="back" id="back">← Alle Räume</button><h2>${esc(r.name)}</h2><p class="subline">${levelName(r.level)} · ${list.length} Programmpunkte am Beispieltag</p>${items ? `<ul class="tl">${items}</ul>` : '<p class="empty">Für diesen Raum ist kein Programm eingetragen.</p>'}`;
+  return `<button class="back" id="back">← Alle Räume</button><h2>${esc(r.name)}</h2><p class="subline">${levelName(r.level)}${r.area ? ' · ' + String(r.area).replace('.', ',') + ' m²' : ''} · ${list.length} Programmpunkte am Beispieltag</p>${items ? `<ul class="tl">${items}</ul>` : '<p class="empty">Für diesen Raum ist kein Programm eingetragen.</p>'}`;
 }
 function renderSheet(byRoom, t){
   const body = $('#sheetBody'), top = body.scrollTop;
@@ -519,8 +530,8 @@ function simulateMove(){
   if (on) S.moved.add(s.id); else S.moved.delete(s.id);
   const a = toMin(s.start), b = toMin(s.end);
   if (S.demo < a || S.demo >= b) S.demo = a + 10;
-  const to = roomById(effRoom(s)), from = roomById(on ? s.room : s.demoMove);
-  toast(on ? `Raumwechsel: „${s.title}“ findet jetzt in „${to.name}“ statt, vorher „${from.name}“.` : `Zurückgesetzt: „${s.title}“ ist wieder in „${to.name}“.`);
+  const to = roomById(expand(effRoom(s))[0]);
+  toast(on ? `Raumwechsel: „${s.title}“ findet jetzt in „${placeName(effRoom(s))}“ statt, vorher „${placeName(s.room)}“.` : `Zurückgesetzt: „${s.title}“ ist wieder in „${placeName(effRoom(s))}“.`);
   S.sel = null;
   if (to.level !== S.level) setLevel(to.level);
   paint(); focusRoom(to.id);
@@ -569,14 +580,14 @@ function onEditPointerDown(e){
   lastHandleTap = { t:now, i };
   if (dbl && r.poly.length > 3) { r.poly.splice(i, 1); saveRooms(); updateZone(r); paintEdit(); paint(); return; }
   h.setPointerCapture(e.pointerId);
-  const move = ev => { const p = toWorld(ev); r.poly[i] = [p[0], p[1]]; updateZone(r); h.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); }); };
+  const move = ev => { const p = toWorld(ev); r.poly[i] = [p[0], p[1]]; delete r.label; updateZone(r); h.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); }); };
   const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); saveRooms(); paintEdit(); paint(); };
   h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
 }
 
 function exportJSON(){
-  const rooms = S.rooms.map(r => ({ id:r.id, level:r.level, name:r.name, poly:r.poly.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]) }));
-  return '{\n "rev": ' + S.rev + ',\n "rooms": [\n' + rooms.map(r => '  ' + JSON.stringify(r)).join(',\n') + '\n ]\n}\n';
+  const rooms = S.rooms.map(r => { const o = { id:r.id, level:r.level, name:r.name }; if (r.area) o.area = r.area; o.poly = r.poly.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]); if (r.label) o.label = r.label; return o; });
+  return '{\n "rev": ' + S.rev + ',\n "levels": ' + JSON.stringify(S.levelsRaw) + ',\n "groups": ' + JSON.stringify(S.groups) + ',\n "rooms": [\n' + rooms.map(r => '  ' + JSON.stringify(r)).join(',\n') + '\n ]\n}\n';
 }
 function renderEditor(){
   const body = $('#sheetBody'); body.classList.add('editor');
@@ -630,7 +641,16 @@ $('#editBtn').addEventListener('click', () => {
 });
 
 /* ---------- Bedienelemente ---------- */
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { if (b.dataset.level === S.level) fit(); else setLevel(b.dataset.level); }));
+function buildTabs(){
+  const box = $('#tabs'); box.textContent = '';
+  for (const l of LEVELS) {
+    const b = document.createElement('button');
+    b.className = 'tab'; b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.level = l.id; b.setAttribute('aria-selected', 'false');
+    b.innerHTML = esc(l.name) + '<span class="n"></span>';
+    b.addEventListener('click', () => { if (b.dataset.level === S.level) fit(); else setLevel(b.dataset.level); });
+    box.appendChild(b);
+  }
+}
 $('#zin').addEventListener('click', () => zoomBy(1.5));
 $('#zout').addEventListener('click', () => zoomBy(1 / 1.5));
 $('#zfit').addEventListener('click', () => fit());
@@ -640,6 +660,9 @@ new ResizeObserver(() => { if (!inited) return; clampView(); applyView(); }).obs
 (async function init(){
   try { await loadRooms(); } catch (e) { S.loadError = 'Raumdaten konnten nicht geladen werden.'; }
   await loadSessions();
+  if (!LEVELS.length) { $('#sheetBody').innerHTML = `<p class="empty">${esc(S.loadError || 'Keine Ebenen gefunden.')}</p>`; return; }
+  buildTabs();
+  if (!LEVELS.some(l => l.id === S.level)) S.level = LEVELS[LEVELS.length - 1].id;
   buildMap();
   requestAnimationFrame(() => { fit(); inited = true; paint(); });
   setInterval(loadSessions, 30000);

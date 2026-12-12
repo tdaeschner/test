@@ -1,29 +1,44 @@
-# Hallenplan live (Prototyp, Variante B: 2.5D-Karte)
+# Hallenplan live (Prototyp, Variante B: 2.5D-Karte aus den Grundrissen)
 
-Klickbare Karte mit zwei Ebenen. Räume färben sich ein, wenn dort laut Programm gerade etwas läuft.
-Tippen auf einen Raum zeigt dessen Tagesprogramm. Alle Daten im Repository sind **Beispieldaten**.
+Klickbare Karte mit zwei Ebenen (E0, E1). Räume färben sich ein, wenn dort laut Programm gerade etwas läuft.
+Tippen auf einen Raum zeigt dessen Tagesprogramm. Das Programm im Repository sind **Beispieldaten**.
+Die Raumflächen stammen dagegen aus den Vectorworks-Grundrissen („Locationpläne Vilco“) und sind maßhaltig.
 
 ## Dateien
 
 | Datei | Inhalt |
 |---|---|
 | `index.html` | Die komplette App (HTML, CSS, JS, keine Abhängigkeiten außer Google Fonts) |
-| `rooms.json` | Raumflächen als Polygone in Pixelkoordinaten des Originalbilds, pro Ebene (`e1`, `e2`) |
+| `rooms.json` | Ebenen, Raumgruppen und Raumflächen als Polygone (Format siehe unten) |
 | `sessions.json` | Programm: Raum-ID, Typ, Start, Ende, Status |
-| `assets/ebene-1.webp`, `assets/ebene-2.webp` | Die beiden Ansichten (siehe unten) |
+| `tools/build_plan.py` | Erzeugt `rooms.json` und die Bildebenen direkt aus dem Grundriss-PDF |
+| `assets/*.svg` | Erzeugte Bildebenen (Boden und Wände je Ebene), **nicht im Repository** |
 
-## Bilder
+## Wie die Karte entsteht
 
-Die Bilder sind **nicht im Repository**, weil das Repository öffentlich ist und die Rechte am Plan
-beim Betreiber liegen. Lege `ebene-1.webp` und `ebene-2.webp` selbst in `assets/` ab.
-Es sind die beiden Isometrie-Ansichten, einzeln ausgeschnitten, Hintergrund transparent.
-Ebene 1 wird bei `x=31, y=158` mit 1137 × 479 Pixeln platziert, Ebene 2 bei `x=108, y=584`
-mit 1028 × 578 Pixeln. Das steht in `LEVELS` am Anfang des Skripts.
+Ein fertiges Isometrie-Bild passte nicht zu den Grundrissen (es ist perspektivisch, der Maßstab schwankt um etwa
+20 % zwischen den Gebäudeteilen). Deshalb zeichnet `tools/build_plan.py` die Ansicht selbst aus den Vektordaten
+des PDF: Wände werden aus dem Grundriss gelesen und als Isometrie (2:1) mit einheitlicher Höhe aufgestellt. Die
+Raumflächen kommen aus den Seiten „Übersicht mit Flächen“, im selben Koordinatensystem. Beim Erzeugen vergleicht das
+Skript jede Fläche mit der Angabe im Plan. Fast alle liegen innerhalb von 1–2 %.
+Ausnahmen: `e0_foyer` (Plan nennt „ca. 950 m²“ inklusive Rampe, die Fläche im Plan hat 775 m²) und
+`e1_kurhaus_nord` (120 gegen 102 m²).
+
+```bash
+pip install pymupdf shapely opencv-python-headless numpy
+cd vilco-app-prototype
+python3 tools/build_plan.py /Pfad/zu/locationplaene_vilco.pdf
+```
+
+Das PDF und die daraus erzeugten SVG-Dateien liegen **nicht im Repository**: Das Repository ist öffentlich und
+die Rechte am Plan liegen beim Betreiber (`assets/` steht in `.gitignore`). `rooms.json` enthält nur Polygone und
+Flächenangaben.
 
 ## Lokal starten
 
 ```bash
 cd vilco-app-prototype
+python3 tools/build_plan.py /Pfad/zu/locationplaene_vilco.pdf   # einmalig, erzeugt assets/
 python3 -m http.server 8000
 # http://localhost:8000
 ```
@@ -33,13 +48,23 @@ Die App lädt `rooms.json` und `sessions.json` per `fetch()`, daher reicht ein D
 ## Datenformat
 
 ```json
+// rooms.json
+{ "rev": 2,
+  "levels": [ { "id": "e0", "name": "E0", "floor": "assets/e0-floor.svg", "walls": "assets/e0-walls.svg", "w": 1100, "h": 431 } ],
+  "groups": { "e1_saal": ["e1_saal_west", "e1_saal_mitte", "e1_saal_ost"] },
+  "rooms":  [ { "id": "e1_saal_west", "level": "e1", "name": "Großer Saal West", "area": 478,
+                "poly": [[x, y], …], "label": [x, y] } ] }
+
 // sessions.json
 { "id": "p3", "title": "…", "type": "panel|foto|workshop|sonst",
-  "room": "e1_haupthalle", "start": "14:00", "end": "15:00", "status": "scheduled|cancelled" }
+  "room": "e1_saal_west", "start": "14:00", "end": "15:00", "status": "scheduled|cancelled" }
 ```
 
-`room` ist die `id` aus `rooms.json`. Läuft etwas gerade? Das entscheidet nur der Vergleich von Uhrzeit und
-Start/Ende im Browser. `demoMove` ist ein reines Demo-Feld für den Knopf „Raumwechsel simulieren“.
+* `room` ist eine `id` aus `rooms.json` **oder eine Gruppe** aus `groups`. Ein Panel im ganzen Großen Saal
+  (`e1_saal`) färbt alle drei Segmente ein, auch wenn der Plan nur Teilflächen kennt.
+* `area` ist die Fläche in m² laut Plan, `label` optional die Position der Beschriftung.
+* Läuft etwas gerade? Das entscheidet nur der Vergleich von Uhrzeit und Start/Ende im Browser.
+  `demoMove` ist ein reines Demo-Feld für den Knopf „Raumwechsel simulieren“.
 
 ## Von Demo zu echtem Live-Betrieb
 
@@ -49,12 +74,14 @@ Start/Ende im Browser. `demoMove` ist ein reines Demo-Feld für den Knopf „Rau
 3. Raumwechsel und Absagen als Statusänderung am Eintrag pflegen. Push-Nachrichten kommen aus demselben Ereignis.
 4. Modell und Programm lokal cachen, damit die Karte auch bei überlastetem Hallennetz funktioniert.
 
-## Raumflächen anpassen
+## Räume benennen und anpassen
 
-Die Flächen sind **Platzhalter**, von Hand über das Bild gelegt, die Namen sind geraten.
+Namen wie „Großer Saal“, „Gartensaal“, „Kurhaus“ und „Foyer“ stehen so im Plan. Die Nebenräume (82,5 / 24 / 54 m²)
+und der „Bereich 168 m²“ haben im Plan keinen Namen und tragen hier ihre Fläche als Arbeitstitel.
 Oben rechts auf „Editor“ tippen: Fläche wählen, Punkte ziehen, Namen ändern, neue Flächen zeichnen.
-„JSON kopieren“ liefert den Inhalt für `rooms.json`. Erhöhe dort `rev` um 1, damit alte lokale
-Änderungen im Browser die neue Datei nicht überdecken.
+„JSON kopieren“ liefert die komplette `rooms.json`. Erhöhe dort `rev` um 1, damit alte lokale Änderungen im Browser
+die neue Datei nicht überdecken. Wird `build_plan.py` neu ausgeführt, überschreibt es `rooms.json`; Namen
+daher im Skript (Liste `ROOMS`) pflegen.
 
 ## Später: echtes 3D
 
