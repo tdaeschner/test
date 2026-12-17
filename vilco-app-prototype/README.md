@@ -104,6 +104,22 @@ die echte Funkumgebung. Treffsicherheit im Rechenmodell (`hallenplan.sim.evaluat
 fünf Durchläufe): etwa 9 von 10 Zeitpunkten stimmen, sobald man mindestens 5 Sekunden im Raum ist. Echte Hallen mit
 vielen Menschen (sie dämpfen Bluetooth) liegen vermutlich darunter. Verlässliche Zahlen gibt nur ein Test vor Ort.
 
+**Beacons an Wänden und Säulen:** Meist lassen sich Beacons nicht mittig aufhängen.
+`python3 tools/plan_beacons.py --mount wand` setzt sie an die nächste Wand und bevorzugt dabei Wände, die nicht an einen
+Nachbarraum grenzen. Dann taugt „stärkster Beacon gewinnt“ schlechter. Besser ist **Einmessen per Fingerabdruck**:
+pro Raum einige Messpunkte aufnehmen (je ca. 5 Sekunden stehen), die App vergleicht später das aktuelle Signalmuster mit
+den ähnlichsten Messpunkten (`createLocator(..., fp)`). Im Rechenmodell (fünf Durchläufe, Wert „nach 5 s im Raum“):
+
+| Montage | stärkster Beacon | mit Fingerabdruck |
+|---|---|---|
+| Raummitte | 92 % | 96 % |
+| Wand, möglichst nicht zum Nachbarraum | 82 % | 92 % |
+| nächste Wand, egal welche | 83 % | 94 % |
+
+Einmessen und Prüfen laufen hier im selben Rechenmodell, die Fingerabdruck-Werte sind deshalb eher zu optimistisch.
+Vor Ort ändern Menschenmengen das Signalmuster; am besten bei Betrieb einmessen oder nachmessen. Einen Einmess-Modus
+für die echte App gibt es noch nicht.
+
 Alternativ gibt es fertige Ortungssysteme mit eigenem SDK (z. B. MazeMap, Infsoft, Pointr, Mapsted), die Hardware,
 Einmessen und App-Baustein mitbringen. Die Schnittstelle bleibt dieselbe: Raum-ID rein, Marker raus.
 

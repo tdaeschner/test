@@ -13,7 +13,8 @@ from pathlib import Path
 
 import numpy as np
 from shapely import contains_xy
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
+from shapely.ops import nearest_points
 from shapely.ops import unary_union
 
 HERE = Path(__file__).resolve().parent.parent
@@ -22,6 +23,10 @@ EDGE = 1.0              # Abstand zur Wand in Metern, wenn es die Form zulässt
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--csv', default='beacon-liste.csv')
+ap.add_argument('--mount', choices=['mitte', 'wand', 'wand-egal'], default='mitte',
+                help='mitte: frei im Raum; wand: an die nächste Wand, bevorzugt Außen- oder Flurwände statt Wände '
+                     'zu einem Nachbarraum; wand-egal: an die nächste Wand, auch zum Nachbarraum (ungünstigster Fall)')
+ap.add_argument('--out', default=str(Path(__file__).resolve().parent.parent / 'beacons.json'))
 args = ap.parse_args()
 
 data = json.load(open(HERE / 'rooms.json', encoding='utf-8'))
@@ -67,6 +72,17 @@ for lid in lv_no:
             cen = np.array([pts[lab == k].mean(0) if np.any(lab == k) else cen[k] for k in range(len(cen))])
         # auf einen Punkt innerhalb des Raums einrasten
         cen = [pts[np.argmin(((pts - c) ** 2).sum(1))] for c in cen]
+        if args.mount != 'mitte':
+            edge = eff.exterior if eff.geom_type == 'Polygon' else max(eff.geoms, key=lambda g: g.area).exterior
+            others = unary_union([polys[o['id']] for o in rooms if o['id'] != r['id'] and not poly.contains(polys[o['id']].representative_point())])
+            free = edge.difference(others.buffer(1.0)) if args.mount == 'wand' else edge
+            target = free if (not free.is_empty and free.length > 2) else edge
+            moved = []
+            for c in cen:
+                w = nearest_points(target, Point(c))[0]
+                v = np.array([c[0] - w.x, c[1] - w.y]); d = np.linalg.norm(v)
+                moved.append(np.array([w.x, w.y]) + (v / d * 0.3 if d > 0.3 else 0))   # 30 cm vor der Wand
+            cen = moved
         for c in sorted(cen, key=lambda c: (c[1] - c[0], c[0] + c[1])):
             minor = sum(1 for b in beacons if b['major'] == lv_no[lid]) + 1
             X, Y = to_px(c[0], c[1])
@@ -76,7 +92,7 @@ for lid in lv_no:
 
 out = dict(uuid=None, txPower=-59, note='uuid = eigene UUID der Beacons eintragen. major = Ebene, minor = laufende Nummer. '
            'x/y in Kartenpunkten, mx/my in Metern (Ursprung beliebig).', beacons=beacons)
-(HERE / 'beacons.json').write_text('{\n "uuid": null,\n "txPower": -59,\n "note": %s,\n "beacons": [\n%s\n ]\n}\n' % (
+Path(args.out).write_text('{\n "uuid": null,\n "txPower": -59,\n "note": %s,\n "beacons": [\n%s\n ]\n}\n' % (
     json.dumps(out['note'], ensure_ascii=False), ',\n'.join('  ' + json.dumps(b, ensure_ascii=False) for b in beacons)), encoding='utf-8')
 names = {r['id']: r['name'] for r in data['rooms']}
 with open(args.csv, 'w', newline='', encoding='utf-8-sig') as f:
@@ -85,4 +101,4 @@ with open(args.csv, 'w', newline='', encoding='utf-8-sig') as f:
         w.writerow([b['id'], b['major'], b['minor'], b['level'].upper(), names[b['room']], b['room'], b['mx'], b['my']])
 for lid, name, area, n in summary:
     print(f'{lid.upper()} {name:22s} {area:5d} m²  {n} Beacon')
-print(f'Summe: {len(beacons)} Beacons -> beacons.json, {args.csv}')
+print(f'Summe: {len(beacons)} Beacons -> {args.out}, {args.csv}')

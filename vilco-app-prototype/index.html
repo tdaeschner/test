@@ -243,7 +243,8 @@ const LEVELS = [];   // aus rooms.json: Boden- und Wandbild je Ebene
 const LS_KEY = 'hallenplan-zonen', HERE_KEY = 'hallenplan-standort', HERE_TTL = 3 * 3600 * 1000, MANUAL_PIN = 2 * 60 * 1000;
 /* Auswertung der Funkwerte: Glättung (alpha), Gültigkeit eines Werts (maxAge), schwächster brauchbarer Wert,
    Vorsprung in dB und Haltezeit in ms, bevor in einen anderen Raum gewechselt wird, Zeit bis „zuletzt“ (lostAfter). */
-const LOC_CFG = { alpha:0.35, maxAge:6000, minRssi:-92, margin:4, hold:2500, lostAfter:20000 };
+const LOC_CFG = { alpha:0.35, maxAge:6000, minRssi:-92, margin:4, fpMargin:0.3, hold:2500, lostAfter:20000 };
+const FLOOR = -95;    // „nicht gehört“ im Fingerabdruck
 let ISO = { c:0.9, r:0.5, ptPerM:7.115 };   // Bildpunkt -> Meter, kommt aus rooms.json
 const DAY0 = 540, DAY1 = 1140, TOP_PAD = 62;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -517,7 +518,10 @@ function paintHere(){
 /* Eingang: Funkmesswerte [{major, minor, rssi}], etwa einmal pro Sekunde, egal woher (Bluetooth-Beacons über die
    native App, ein Hersteller-SDK, WLAN). Ausgang: der wahrscheinlichste Raum. Geglättete Werte und ein Mindestvorsprung
    mit Haltezeit verhindern das Springen zwischen Nachbarräumen. Der Rechenweg liegt komplett auf dem Gerät. */
-function createLocator(beaconRoom, emit){
+/* Zwei Verfahren: ohne Einmessung gewinnt der Raum mit dem stärksten Beacon. Mit Fingerabdrücken (fp: Raum -> typische
+   Werte aller Beacons, beim Einmessen vor Ort gelernt) gewinnt der Raum, dessen Muster am besten passt. Das funktioniert
+   auch, wenn Beacons an Wänden oder Säulen hängen statt in der Raummitte. */
+function createLocator(beaconRoom, emit, fp = null){
   const ema = new Map();   // "major-minor" -> { v: geglätteter Wert, t: Zeit }
   let cur = null, cand = null, since = 0;
   return {
@@ -529,13 +533,22 @@ function createLocator(beaconRoom, emit){
         const e = ema.get(k), fresh = e && t - e.t < LOC_CFG.maxAge;
         ema.set(k, { v: fresh ? e.v + LOC_CFG.alpha * (m.rssi - e.v) : m.rssi, t });
       }
-      const score = new Map();   // Raum -> stärkster frischer Beacon
-      for (const [k, e] of ema) { if (t - e.t > LOC_CFG.maxAge) continue; const r = beaconRoom.get(k); if (!score.has(r) || e.v > score.get(r)) score.set(r, e.v); }
+      const score = new Map();   // Raum -> Wert, größer ist besser
+      if (fp) {
+        const obs = k => { const e = ema.get(k); return e && t - e.t <= LOC_CFG.maxAge ? Math.max(FLOOR, e.v) : FLOOR; };
+        let any = false; for (const e of ema.values()) if (t - e.t <= LOC_CFG.maxAge) { any = true; break; }
+        if (any) {
+          // fp: Liste von Messpunkten { room, v: { Beacon -> dB } }; je Raum zählt der Mittelwert seiner 3 ähnlichsten Punkte
+          const keys = Object.keys(fp[0].v), o = keys.map(obs), per = new Map();
+          for (const pt of fp) { let q = 0; keys.forEach((k, i) => { const d = o[i] - pt.v[k]; q += d * d; }); (per.get(pt.room) || per.set(pt.room, []).get(pt.room)).push(Math.sqrt(q / keys.length)); }
+          for (const [r, ds] of per) { ds.sort((a, b) => a - b); const top = ds.slice(0, 3); score.set(r, -top.reduce((a, b) => a + b, 0) / top.length); }
+        }
+      } else for (const [k, e] of ema) { if (t - e.t > LOC_CFG.maxAge) continue; const r = beaconRoom.get(k); if (!score.has(r) || e.v > score.get(r)) score.set(r, e.v); }
       let best = null; for (const [r, v] of score) if (!best || v > best.v) best = { r, v };
       if (!best) return;
       if (cur === null) { cur = best.r; emit(cur, true); return; }
       if (best.r === cur) { cand = null; emit(cur, false); return; }
-      if (best.v >= (score.has(cur) ? score.get(cur) : -Infinity) + LOC_CFG.margin) {
+      if (best.v >= (score.has(cur) ? score.get(cur) : -Infinity) + (fp ? LOC_CFG.fpMargin : LOC_CFG.margin)) {
         if (cand !== best.r) { cand = best.r; since = t; }
         if (t - since >= LOC_CFG.hold) { cur = best.r; cand = null; emit(cur, true); }
       } else cand = null;
@@ -584,9 +597,9 @@ function randomIn(room, rnd){
   return anchor(room);
 }
 /* Errechnete Funkwerte: Pfadverlust (Exponent 2,2), -18 dB durch die Decke, -6 dB durch Wände, Rauschen 4 dB, 15 % Paketverlust */
-function synth(level, p, truth, rnd, tx = -59){
+function synth(level, p, truth, rnd, tx = -59, list = BEACONS){
   const out = [];
-  for (const b of BEACONS) {
+  for (const b of list) {
     let v = tx - 22 * Math.log10(Math.max(1, metersBetween(p, [b.x, b.y])));
     if (b.level !== level) v -= 18; else if (truth && b.room !== truth.id) v -= 6;
     v += gauss(rnd) * 4;
@@ -621,14 +634,27 @@ function stopSim(){
   if (S.here && S.here.src === 'auto') S.here = null;
   stopFollow(); paint();
 }
+/* Einmessen im Rechenmodell: pro Raum 30 Messpunkte zu je 5 Sekunden (nicht gehört = FLOOR).
+   Vor Ort entspricht das einem Rundgang mit der App im Einmess-Modus, etwa eine Minute pro Raum. */
+function buildFingerprints(list = BEACONS, seed = 99, perRoom = 30){
+  const rnd = mulberry(seed), keys = list.map(b => b.major + '-' + b.minor), fp = [];
+  for (const r of S.rooms) for (let i = 0; i < perRoom; i++) {
+    // ein Messpunkt: 5 Sekunden stehen, Mittel der empfangenen Werte je Beacon
+    const p = randomIn(r, rnd), truth = roomAt(r.level, p), acc = {};
+    for (let j = 0; j < 5; j++) for (const m of synth(r.level, p, truth, rnd, -59, list)) { const k = m.major + '-' + m.minor; (acc[k] = acc[k] || []).push(m.rssi); }
+    const v = {}; keys.forEach(k => { v[k] = acc[k] ? Math.max(FLOOR, acc[k].reduce((x, y) => x + y, 0) / acc[k].length) : FLOOR; });
+    fp.push({ room:r.id, v });
+  }
+  return fp;
+}
 /* Messung der Treffsicherheit im Rechenmodell (Entwicklerwerkzeug): läuft ohne Oberfläche mit virtuellem Takt */
-function evaluateLocator(route, seconds = 900, seed = 7, speed = 1.2, dwell = 20){
-  const rnd = mulberry(seed), walk = makeWalk(route, rnd, speed, dwell), map = new Map(BEACONS.map(b => [b.major + '-' + b.minor, b.room]));
-  let est = null, t = Date.now(), enter = 0, last = null; const eng = createLocator(map, r => { est = r; });
+function evaluateLocator(route, seconds = 900, seed = 7, speed = 1.2, dwell = 20, list = BEACONS, fp = null){
+  const rnd = mulberry(seed), walk = makeWalk(route, rnd, speed, dwell), map = new Map(list.map(b => [b.major + '-' + b.minor, b.room]));
+  let est = null, t = Date.now(), enter = 0, last = null; const eng = createLocator(map, r => { est = r; }, fp);
   const st = { n:0, ok:0, n5:0, ok5:0, per:{} };
   for (let s = 0; s < seconds; s++) {
     t += 1000; const w = walk.step(1), truth = roomAt(w.level, w.pos);
-    eng.feed(synth(w.level, w.pos, truth, rnd), t);
+    eng.feed(synth(w.level, w.pos, truth, rnd, -59, list), t);
     const id = truth && truth.id; if (id !== last) { last = id; enter = s; }
     if (!id || !est) continue;
     st.n++; if (est === id) st.ok++;
@@ -636,7 +662,7 @@ function evaluateLocator(route, seconds = 900, seed = 7, speed = 1.2, dwell = 20
   }
   return { sekunden:seconds, trefferquote:+(st.ok / st.n).toFixed(3), trefferquoteNach5s:+(st.ok5 / st.n5).toFixed(3), proRaum:Object.fromEntries(Object.entries(st.per).map(([k, q]) => [k, +(q.ok / q.n).toFixed(2)])) };
 }
-window.hallenplan = { locate, here: () => S.here && { room:S.here.room, source:S.here.src, lost:!!S.here.lost }, sim:{ evaluate:evaluateLocator, route:DEMO_ROUTE } };
+window.hallenplan = { locate, here: () => S.here && { room:S.here.room, source:S.here.src, lost:!!S.here.lost }, cfg:LOC_CFG, sim:{ evaluate:evaluateLocator, fingerprints:buildFingerprints, route:DEMO_ROUTE } };
 
 /* ---------- Zeichnen ---------- */
 /* Beschriftungen: nach Rang (gewählt, aktiv, größer) setzen und überlappende weglassen */
