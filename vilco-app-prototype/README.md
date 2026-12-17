@@ -12,7 +12,8 @@ Die Raumflächen stammen dagegen aus den Vectorworks-Grundrissen („Locationpl�
 | `rooms.json` | Ebenen, Raumgruppen und Raumflächen als Polygone (Format siehe unten) |
 | `sessions.json` | Programm: Raum-ID, Typ, Start, Ende, Status |
 | `tools/build_plan.py` | Erzeugt `rooms.json` und die Bildebenen direkt aus dem Grundriss-PDF |
-| `tools/make_qr.py` | Druckbare QR-Schilder „Du bist hier“, eines pro Raum |
+| `tools/plan_beacons.py` | Schlägt Beacon-Positionen vor, schreibt `beacons.json` und die Montageliste |
+| `beacons.json` | Beacon-Nummern, Räume und Positionen |
 | `assets/*.svg` | Erzeugte Bildebenen (Boden und Wände je Ebene), **nicht im Repository** |
 
 ## Wie die Karte entsteht
@@ -69,24 +70,45 @@ Die App lädt `rooms.json` und `sessions.json` per `fetch()`, daher reicht ein D
 * Läuft etwas gerade? Das entscheidet nur der Vergleich von Uhrzeit und Start/Ende im Browser.
   `demoMove` ist ein reines Demo-Feld für den Knopf „Raumwechsel simulieren“.
 
-## „Wo bin ich?“ (grobe Indoor-Ortung)
+## Indoor-Ortung („Wo bin ich?“)
 
-Ohne Hardware, auf Raumebene. Es gibt drei Wege, den Standort zu setzen:
+**Was fertig ist (Software):** Die App erkennt aus Funkmesswerten selbst, in welchem Raum man ist, zeigt Marker und
+Entfernung (Luftlinie) und folgt auf Wunsch über die Ebenen. Niemand muss etwas scannen.
 
-1. **QR-Code oder NFC-Tag an der Tür.** Er enthält `<App-Adresse>#hier=<Raum-ID>`. Wer ihn scannt, sieht sofort
-   seinen Standort. Das ist der genaueste Weg, weil der Besucher den Raum nicht angeben muss.
-   Schilder drucken: `python3 tools/make_qr.py https://deine-adresse/ [--only e1_foyer,e0_foyer]`
-   (`pip install qrcode`) erzeugt `qr-schilder.html`, die Ausgabe liegt nicht im Repository.
-2. **Antippen.** Pin-Knopf oben rechts auf der Karte, dann den Raum antippen.
-3. **Im Raum.** In der Raumansicht „Ich bin hier“.
+**Was fehlt (Hardware und native App):** Ohne Funksender in der Halle gibt es keine Ortung, und eine Webseite darf
+Bluetooth nicht im Hintergrund mitlesen (iOS-Safari gar nicht, Android-Chrome nur eingeschränkt). Die Messwerte muss
+deshalb eine native App einsammeln und der Karte übergeben:
 
-Die Karte zeigt einen Marker, an der Ebenenauswahl einen Punkt bei deiner Ebene, und bei einem gewählten Raum
-die Entfernung als **Luftlinie** samt gestrichelter Linie. Ein echter Weg um Wände und über Treppen und Aufzüge
-braucht ein Wegenetz und ist nicht enthalten. Der Standort liegt nur im Browser (`localStorage`) und verfällt
-nach drei Stunden. Es werden weder GPS noch WLAN- oder Bluetooth-Daten gelesen.
+1. **Beacons aufhängen.** `python3 tools/plan_beacons.py` schlägt Positionen vor (`beacons.json`, Montageliste
+   `beacon-liste.csv`): jeder Raum mindestens einer, große Räume einer je ~250 m². Aktuell **31 Beacons**
+   (E0: 15, E1: 16). Nummern: `major` = Ebene (E0 = 0, E1 = 1), `minor` = laufende Nummer. In der App zeigt
+   „Beacon-Plan“ die Positionen. Eigene UUID in `beacons.json` eintragen.
+2. **Native App** (oder Hülle um diese Seite, z. B. Capacitor) scannt nach der UUID (iOS: CoreLocation-Ranging,
+   Android: BLE-Scan mit Bluetooth-Berechtigung) und ruft etwa einmal pro Sekunde auf:
+   ```js
+   window.hallenplan.locate([{ major: 1, minor: 7, rssi: -68 }, { major: 1, minor: 8, rssi: -81 }]);
+   ```
+   `window.hallenplan.here()` liefert `{ room, source: 'auto'|'manual', lost }`.
+3. **Einmessen.** Mit der echten Halle durchlaufen und `LOC_CFG` (Glättung, Vorsprung in dB, Haltezeit) sowie die
+   Beacon-Sendeleistung anpassen. Die Werte stehen am Anfang von `index.html`.
 
-Genauere Ortung im Gebäude geht nur mit einer nativen App und Bluetooth-Beacons (oder WLAN-Positionierung).
-Die Raum-IDs und das Marker-Konzept bleiben dabei gleich, nur die Quelle des Standorts ändert sich.
+**Wie entschieden wird:** Die Werte jedes Beacons werden geglättet, der Raum mit dem stärksten Beacon gewinnt. Ein
+Nachbarraum muss mindestens 4 dB stärker sein und das 2,5 Sekunden halten, bevor die App wechselt (kein Springen).
+Fällt der Empfang 20 Sekunden aus, steht „zuletzt: …“ und der Marker wird gestrichelt. Wer sich selbst per „Ich bin hier“
+setzt, gilt zwei Minuten, außer die Ortung erkennt einen Raumwechsel. Das Pill-Kreuz pausiert die Ortung, der Pin-Knopf
+schaltet sie wieder ein. Die Berechnung läuft auf dem Gerät, es geht kein Standort an einen Server.
+
+**Simulation:** „Demo → Ortung“ lässt einen virtuellen Besucher mit **errechneten** Funkwerten durch die Halle laufen
+(Pfadverlust, Rauschen, Verluste, Dämpfung durch Wände und Decke). Das prüft Technik und Bedienung, aber **nicht**
+die echte Funkumgebung. Treffsicherheit im Rechenmodell (`hallenplan.sim.evaluate(...)` in der Browserkonsole, 1,2 m/s,
+fünf Durchläufe): etwa 9 von 10 Zeitpunkten stimmen, sobald man mindestens 5 Sekunden im Raum ist. Echte Hallen mit
+vielen Menschen (sie dämpfen Bluetooth) liegen vermutlich darunter. Verlässliche Zahlen gibt nur ein Test vor Ort.
+
+Alternativ gibt es fertige Ortungssysteme mit eigenem SDK (z. B. MazeMap, Infsoft, Pointr, Mapsted), die Hardware,
+Einmessen und App-Baustein mitbringen. Die Schnittstelle bleibt dieselbe: Raum-ID rein, Marker raus.
+
+Für Tests gibt es zusätzlich den Link `<App-Adresse>#hier=<Raum-ID>` und das Antippen der Karte (Pin-Knopf, solange
+keine Ortung läuft) oder „Ich bin hier“ im Raum. Fürs Publikum sind das nur Notlösungen.
 
 ## Von Demo zu echtem Live-Betrieb
 
