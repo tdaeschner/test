@@ -1,5 +1,6 @@
 {
  "rev": 2,
+ "iso": {"c": 0.9, "r": 0.5, "ptPerM": 7.115},
  "levels": [{"id": "e0", "name": "E0", "floor": "assets/e0-floor.svg", "walls": "assets/e0-walls.svg", "w": 1100, "h": 431}, {"id": "e1", "name": "E1", "floor": "assets/e1-floor.svg", "walls": "assets/e1-walls.svg", "w": 1100, "h": 431}],
  "groups": {"e1_saal": {"name": "Großer Saal", "rooms": ["e1_saal_west", "e1_saal_mitte", "e1_saal_ost"]}, "e0_gartensaal": {"name": "Gartensaal", "rooms": ["e0_gs1", "e0_gs2", "e0_gs3"]}},
  "rooms": [

@@ -193,6 +193,7 @@ data = dict(rev=2,
                     dict(id='e1', name='E1', floor='assets/e1-floor.svg', walls='assets/e1-walls.svg', w=W, h=H)],
             groups=GROUPS, rooms=rooms)
 with open(OUT / 'rooms.json', 'w', encoding='utf-8') as f:
-    f.write('{\n "rev": %d,\n "levels": %s,\n "groups": %s,\n "rooms": [\n' % (data['rev'], json.dumps(data['levels'], ensure_ascii=False), json.dumps(GROUPS, ensure_ascii=False))
+    iso = dict(c=C, r=R, ptPerM=PT_PER_M)   # für Entfernungen im Client: Bildpunkt -> Meter
+    f.write('{\n "rev": %d,\n "iso": %s,\n "levels": %s,\n "groups": %s,\n "rooms": [\n' % (data['rev'], json.dumps(iso), json.dumps(data['levels'], ensure_ascii=False), json.dumps(GROUPS, ensure_ascii=False))
             + ',\n'.join('  ' + json.dumps(r, ensure_ascii=False) for r in rooms) + '\n ]\n}\n')
 print('Bild', W, 'x', H, '| Räume', len(rooms))

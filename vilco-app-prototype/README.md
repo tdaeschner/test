@@ -12,6 +12,7 @@ Die Raumflächen stammen dagegen aus den Vectorworks-Grundrissen („Locationpl�
 | `rooms.json` | Ebenen, Raumgruppen und Raumflächen als Polygone (Format siehe unten) |
 | `sessions.json` | Programm: Raum-ID, Typ, Start, Ende, Status |
 | `tools/build_plan.py` | Erzeugt `rooms.json` und die Bildebenen direkt aus dem Grundriss-PDF |
+| `tools/make_qr.py` | Druckbare QR-Schilder „Du bist hier“, eines pro Raum |
 | `assets/*.svg` | Erzeugte Bildebenen (Boden und Wände je Ebene), **nicht im Repository** |
 
 ## Wie die Karte entsteht
@@ -50,8 +51,9 @@ Die App lädt `rooms.json` und `sessions.json` per `fetch()`, daher reicht ein D
 ```json
 // rooms.json
 { "rev": 2,
+  "iso": { "c": 0.9, "r": 0.5, "ptPerM": 7.115 },
   "levels": [ { "id": "e0", "name": "E0", "floor": "assets/e0-floor.svg", "walls": "assets/e0-walls.svg", "w": 1100, "h": 431 } ],
-  "groups": { "e1_saal": ["e1_saal_west", "e1_saal_mitte", "e1_saal_ost"] },
+  "groups": { "e1_saal": { "name": "Großer Saal", "rooms": ["e1_saal_west", "e1_saal_mitte", "e1_saal_ost"] } },
   "rooms":  [ { "id": "e1_saal_west", "level": "e1", "name": "Großer Saal West", "area": 478,
                 "poly": [[x, y], …], "label": [x, y] } ] }
 
@@ -63,8 +65,28 @@ Die App lädt `rooms.json` und `sessions.json` per `fetch()`, daher reicht ein D
 * `room` ist eine `id` aus `rooms.json` **oder eine Gruppe** aus `groups`. Ein Panel im ganzen Großen Saal
   (`e1_saal`) färbt alle drei Segmente ein, auch wenn der Plan nur Teilflächen kennt.
 * `area` ist die Fläche in m² laut Plan, `label` optional die Position der Beschriftung.
+* `iso` rechnet Bildpunkte in Meter um (für die Entfernung bei „Wo bin ich?“).
 * Läuft etwas gerade? Das entscheidet nur der Vergleich von Uhrzeit und Start/Ende im Browser.
   `demoMove` ist ein reines Demo-Feld für den Knopf „Raumwechsel simulieren“.
+
+## „Wo bin ich?“ (grobe Indoor-Ortung)
+
+Ohne Hardware, auf Raumebene. Es gibt drei Wege, den Standort zu setzen:
+
+1. **QR-Code oder NFC-Tag an der Tür.** Er enthält `<App-Adresse>#hier=<Raum-ID>`. Wer ihn scannt, sieht sofort
+   seinen Standort. Das ist der genaueste Weg, weil der Besucher den Raum nicht angeben muss.
+   Schilder drucken: `python3 tools/make_qr.py https://deine-adresse/ [--only e1_foyer,e0_foyer]`
+   (`pip install qrcode`) erzeugt `qr-schilder.html`, die Ausgabe liegt nicht im Repository.
+2. **Antippen.** Pin-Knopf oben rechts auf der Karte, dann den Raum antippen.
+3. **Im Raum.** In der Raumansicht „Ich bin hier“.
+
+Die Karte zeigt einen Marker, an der Ebenenauswahl einen Punkt bei deiner Ebene, und bei einem gewählten Raum
+die Entfernung als **Luftlinie** samt gestrichelter Linie. Ein echter Weg um Wände und über Treppen und Aufzüge
+braucht ein Wegenetz und ist nicht enthalten. Der Standort liegt nur im Browser (`localStorage`) und verfällt
+nach drei Stunden. Es werden weder GPS noch WLAN- oder Bluetooth-Daten gelesen.
+
+Genauere Ortung im Gebäude geht nur mit einer nativen App und Bluetooth-Beacons (oder WLAN-Positionierung).
+Die Raum-IDs und das Marker-Konzept bleiben dabei gleich, nur die Quelle des Standorts ändert sich.
 
 ## Von Demo zu echtem Live-Betrieb
 

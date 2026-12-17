@@ -82,6 +82,24 @@ h1{font:700 19px/1.1 var(--display);margin:0;letter-spacing:-.01em}
 .zoom button{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:20px;font-weight:500;line-height:1;display:grid;place-items:center;box-shadow:0 2px 8px rgba(10,20,40,.12)}
 .zoom svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8}
 
+.tab .you{display:none;width:8px;height:8px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--surface)}
+.tab.here .you{display:inline-block}
+.tab[aria-selected="true"] .you{background:var(--bg);box-shadow:none}
+.zoom button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+#herePill{position:absolute;left:12px;top:68px;display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 8px rgba(10,20,40,.12);max-width:calc(100% - 72px)}
+#herePill button{border:0;background:none;min-height:40px;font-size:13.5px;font-weight:600;padding:0 12px;display:flex;align-items:center;gap:8px;min-width:0}
+#herePill .go span+span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#herePill .x{width:40px;padding:0;justify-content:center;border-left:1px solid var(--line);border-radius:0 12px 12px 0;color:var(--muted);font-size:18px}
+.youdot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 3px var(--stage)}
+#pickHint{position:absolute;left:12px;right:12px;bottom:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 14px;font-size:14px;box-shadow:0 4px 16px rgba(10,20,40,.25);max-width:520px;margin-inline:auto;display:flex;align-items:center;gap:10px}
+#pickHint .ghost{margin-left:auto;flex:none;min-height:36px;color:inherit;border-color:currentColor}
+.here-halo{fill:var(--ink);opacity:.22;animation:hpulse 2.2s ease-in-out infinite;pointer-events:none}
+.here-dot{fill:var(--ink);stroke:var(--surface);stroke-width:2.5;vector-effect:non-scaling-stroke;pointer-events:none}
+.route{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-dasharray:1 7;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}
+@keyframes hpulse{0%,100%{opacity:.3}50%{opacity:.08}}
+@media (prefers-reduced-motion:reduce){.here-halo{animation:none}}
+
 #toast{position:absolute;left:12px;right:12px;bottom:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 4px 16px rgba(10,20,40,.25);max-width:520px;margin-inline:auto}
 
 #sheet{background:var(--surface);display:flex;flex-direction:column;border-top-left-radius:18px;border-top-right-radius:18px;margin-top:-1px;padding-bottom:env(safe-area-inset-bottom)}
@@ -127,6 +145,7 @@ h2 .count{font:600 12px var(--body);background:var(--stage);border:1px solid var
 .empty{color:var(--muted);margin:8px 0}
 .back{background:none;border:0;padding:6px 0;font-weight:600;font-size:14px;min-height:36px;display:flex;align-items:center;gap:6px;color:var(--muted)}
 .subline{color:var(--muted);margin:-4px 0 8px;font-size:14px}
+.hereline{color:var(--ink);font-weight:600;margin-top:0}
 ul.tl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .tli{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:start;border:1px solid var(--line);border-left:5px solid var(--c);background:var(--stage);border-radius:10px;padding:9px 12px}
 .tli.past{opacity:.55}
@@ -173,10 +192,16 @@ textarea.json{width:100%;height:150px;border:1px solid var(--line);border-radius
     <svg id="map" role="group" aria-label="Hallenplan, zwei Ebenen" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="tabs" id="tabs" role="tablist" aria-label="Ebene"></div>
     <div class="zoom">
+      <button id="zhere" aria-pressed="false" aria-label="Meinen Standort festlegen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 18s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z"/><circle cx="10" cy="8" r="2.2"/></svg></button>
       <button id="zin" aria-label="Vergrößern">+</button>
       <button id="zout" aria-label="Verkleinern">−</button>
       <button id="zfit" aria-label="Ganze Ebene zeigen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button>
     </div>
+    <div id="herePill" hidden>
+      <button class="go" id="hereGo" aria-label="Zu meinem Standort"><span class="youdot" aria-hidden="true"></span><span id="herePillName"></span></button>
+      <button class="x" id="hereClear" aria-label="Standort entfernen">×</button>
+    </div>
+    <div id="pickHint" role="status" hidden><span>Tippe auf den Raum, in dem du gerade bist.</span><button id="pickCancel" class="ghost" type="button">Abbrechen</button></div>
     <div id="toast" role="status" hidden></div>
   </div>
 
@@ -205,12 +230,13 @@ const $ = (s, r = document) => r.querySelector(s);
 const SVGNS = 'http://www.w3.org/2000/svg';
 const TYPES = { panel:{label:'Panel'}, foto:{label:'Fotostudio'}, workshop:{label:'Workshop'}, sonst:{label:'Sonstiges'} };
 const LEVELS = [];   // aus rooms.json: Boden- und Wandbild je Ebene
-const LS_KEY = 'hallenplan-zonen';
+const LS_KEY = 'hallenplan-zonen', HERE_KEY = 'hallenplan-standort', HERE_TTL = 3 * 3600 * 1000;
+let ISO = { c:0.9, r:0.5, ptPerM:7.115 };   // Bildpunkt -> Meter, kommt aus rooms.json
 const DAY0 = 540, DAY1 = 1140, TOP_PAD = 62;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const S = { rooms:[], groups:{}, levelsRaw:[], rev:0, sessions:[], level:'e1', mode:'demo', demo:850, filter:new Set(Object.keys(TYPES)),
-  sel:null, moved:new Set(), editor:false, draw:null, playing:false, loadError:'' };
+  sel:null, moved:new Set(), editor:false, draw:null, playing:false, loadError:'', here:null, pick:false };
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -222,6 +248,7 @@ async function getJSON(url){ const r = await fetch(url, { cache:'no-store' }); i
 
 async function loadRooms(ignoreLocal){
   const file = await getJSON('rooms.json');
+  if (file.iso) ISO = file.iso;
   S.rev = file.rev; S.rooms = file.rooms; S.groups = file.groups || {}; S.levelsRaw = file.levels;
   LEVELS.splice(0, LEVELS.length, ...file.levels.map(l => ({ id:l.id, name:l.name, floor:l.floor, walls:l.walls, box:{ x:0, y:0, w:l.w, h:l.h } })));
   if (!ignoreLocal) {
@@ -253,7 +280,7 @@ const levelName = id => (LEVELS.find(l => l.id === id) || {}).name || '';
 
 /* ---------- Karte ---------- */
 const stage = $('#stage'), svg = $('#map');
-let gZones, gLabels, gEdit, inited = false, lastZoomed = false, lastByRoom = new Map(), lblScale = 0;
+let gZones, gLabels, gHere, gEdit, inited = false, lastZoomed = false, lastByRoom = new Map(), lblScale = 0;
 const view = { cx:0, cy:0, s:1 };
 
 function el(name, attrs, parent){ const e = document.createElementNS(SVGNS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
@@ -274,10 +301,10 @@ function buildMap(){
   el('image', { href:lv.floor, x:0, y:0, width:lv.box.w, height:lv.box.h, class:'plan' }, svg);
   gZones = el('g', {}, svg);
   el('image', { href:lv.walls, x:0, y:0, width:lv.box.w, height:lv.box.h, class:'plan' }, svg);
-  gLabels = el('g', {}, svg); gEdit = el('g', {}, svg);
+  gLabels = el('g', {}, svg); gHere = el('g', {}, svg); gEdit = el('g', {}, svg);
   for (const r of S.rooms.filter(r => r.level === S.level).sort((a, b) => polyArea(b.poly) - polyArea(a.poly))) {
     const p = el('polygon', { class:'zone', points:ptsAttr(r.poly), 'data-room':r.id, tabindex:'0', role:'button' }, gZones);
-    p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRoom(r.id, !S.editor); } });
+    p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (S.pick) setHere(r.id, { toast:true }); else selectRoom(r.id, !S.editor); } });
   }
   gEdit.addEventListener('pointerdown', onEditPointerDown);
   paint();
@@ -373,6 +400,7 @@ stage.addEventListener('wheel', e => {
 function onTap(target, e){
   if (S.draw) { S.draw.pts.push(toWorld(e)); paintEdit(); renderEditor(); return; }
   const z = target && target.closest && target.closest('[data-room]');
+  if (S.pick) { if (z) setHere(z.dataset.room, { toast:true }); return; }
   if (z) selectRoom(z.dataset.room, false); else if (S.sel) selectRoom(null, false);
 }
 
@@ -392,16 +420,81 @@ function selectRoom(id, focus){
   if (r && focus) focusRoom(id);
 }
 
+/* ---------- Standort („Wo bin ich?“) ---------- */
+/* Grob, auf Raumebene und ohne GPS oder Funkdaten: per QR-Link (#hier=<Raum-ID>), durch Antippen der Karte
+   oder im Raum selbst. Der Standort bleibt lokal im Browser und gilt drei Stunden. */
+function loadHere(){
+  try { const h = JSON.parse(localStorage.getItem(HERE_KEY) || 'null'); if (h && roomById(h.room) && Date.now() - h.t < HERE_TTL) S.here = h; } catch (e) {}
+}
+function hereRoom(){
+  if (S.here && Date.now() - S.here.t >= HERE_TTL) { S.here = null; try { localStorage.removeItem(HERE_KEY); } catch (e) {} }
+  return S.here && roomById(S.here.room);
+}
+const anchor = r => r.label || centroid(r.poly);
+function metersBetween(a, b){
+  const dX = b[0] - a[0], dY = b[1] - a[1], k = ISO.c, l = ISO.c * ISO.r;
+  return Math.hypot((dX / k - dY / l) / 2, (dX / k + dY / l) / 2) / ISO.ptPerM;
+}
+/* Entfernung (Luftlinie) von mir zu einem Ort, der aus mehreren Räumen bestehen kann; nimmt den nächsten */
+function hereText(ids, short){
+  const h = hereRoom(); if (!h) return '';
+  const rs = ids.map(roomById).filter(Boolean); if (!rs.length) return '';
+  if (rs.some(r => r.id === h.id)) return short ? 'Du bist hier' : 'Du bist hier.';
+  const near = rs.map(r => ({ r, m:metersBetween(anchor(h), anchor(r)) })).sort((a, b) => a.m - b.m)[0];
+  const m = Math.max(5, Math.round(near.m / 5) * 5), same = near.r.level === h.level;
+  if (short) return `ca. ${m} m Luftlinie${same ? '' : ' · ' + levelName(near.r.level)}`;
+  return same ? `Von dir: ca. ${m} m Luftlinie, gleiche Ebene.` : `Von dir: Ebene wechseln (${levelName(h.level)} → ${levelName(near.r.level)}), ca. ${m} m Luftlinie.`;
+}
+function setPick(on){
+  S.pick = !!on && !S.editor;
+  $('#zhere').setAttribute('aria-pressed', String(S.pick)); $('#zhere').classList.toggle('on', S.pick);
+  $('#pickHint').hidden = !S.pick;
+  if (S.pick) $('#toast').hidden = true;
+}
+function setHere(id, opt = {}){
+  const r = id && roomById(id);
+  S.here = r ? { room:id, t:Date.now() } : null;
+  try { if (S.here) localStorage.setItem(HERE_KEY, JSON.stringify(S.here)); else localStorage.removeItem(HERE_KEY); } catch (e) {}
+  setPick(false);
+  if (r && opt.fly && r.level !== S.level) setLevel(r.level);
+  paint();
+  if (r && opt.fly) focusRoom(id);
+  if (opt.toast) toast(r ? `Standort: ${r.name} (${levelName(r.level)})` : 'Standort entfernt.');
+}
+/* QR-Code oder NFC-Tag an der Tür öffnet die Seite mit #hier=<Raum-ID>; eine Gruppen-ID gilt als ihr erster Raum */
+function readHereLink(){
+  const q = [location.hash.slice(1), location.search.slice(1)].map(x => new URLSearchParams(x).get('hier')).find(Boolean);
+  if (!q) return;
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  const id = S.groups[q] ? S.groups[q].rooms[0] : q;
+  if (roomById(id)) setHere(id, { fly:true, toast:true }); else toast('Dieser Standort-Code gehört nicht zu diesem Plan.');
+}
+function paintHere(){
+  gHere.textContent = '';
+  const h = hereRoom(), pill = $('#herePill');
+  pill.hidden = !h;
+  if (!h) return;
+  $('#herePillName').textContent = `${h.name} · ${levelName(h.level)}`;
+  if (h.level !== S.level) return;
+  const [x, y] = anchor(h), to = S.sel && S.sel !== h.id && !S.editor && roomById(S.sel);
+  if (to && to.level === S.level) { const [x2, y2] = anchor(to); el('line', { x1:x, y1:y, x2, y2, class:'route' }, gHere); }
+  const g = el('g', { role:'img', 'aria-label':'Dein Standort: ' + h.name }, gHere);
+  el('circle', { cx:x, cy:y, 'data-px':'15', class:'here-halo' }, g);
+  el('circle', { cx:x, cy:y, 'data-px':'6.5', class:'here-dot' }, g);
+  scaleHandles();
+}
+
 /* ---------- Zeichnen ---------- */
 /* Beschriftungen: nach Rang (gewählt, aktiv, größer) setzen und überlappende weglassen */
 function paintLabels(){
   gLabels.textContent = ''; lblScale = view.s;
-  const by = lastByRoom, rank = r => (S.sel === r.id ? 2 : 0) + (by.get(r.id) ? 1 : 0);
-  const cand = S.rooms.filter(r => r.level === S.level && (S.editor || lastZoomed || S.sel === r.id || by.get(r.id)))
+  const by = lastByRoom, rank = r => (S.sel === r.id ? 2 : 0) + (by.get(r.id) ? 1 : 0) + (hereRoom() && hereRoom().id === r.id ? 1.5 : 0);
+  const hr = hereRoom(), isHere = r => !!hr && hr.id === r.id;
+  const cand = S.rooms.filter(r => r.level === S.level && (S.editor || lastZoomed || S.sel === r.id || by.get(r.id) || isHere(r)))
     .sort((a, b) => rank(b) - rank(a) || polyArea(b.poly) - polyArea(a.poly));
   const placed = [], pad = 4 / view.s;
   for (const r of cand) {
-    const live = by.get(r.id), [x, y] = r.label || centroid(r.poly);
+    const live = by.get(r.id), [x, y0] = r.label || centroid(r.poly), y = isHere(r) ? y0 + 19 / view.s : y0;
     const t1 = el('text', { x, y, class:'lbl' + (live ? ' on' : '') }, gLabels);
     el('tspan', { x }, t1).textContent = r.name;
     if (live && (lastZoomed || S.sel === r.id)) { const t2 = el('tspan', { x, dy:'1.25em', class:'sub' }, t1); t2.textContent = TYPES[live[0].type].label + (live.length > 1 ? ' +' + (live.length - 1) : '') + ' · bis ' + live[0].end; }
@@ -421,14 +514,16 @@ function paint(){
     p.style.setProperty('--c', first ? `var(--${first.type})` : 'transparent');
     p.setAttribute('aria-label', r.name + (first ? `: ${TYPES[first.type].label} bis ${first.end}` : ': derzeit kein Programm'));
   }
-  lastByRoom = byRoom; paintLabels();
+  lastByRoom = byRoom; paintLabels(); paintHere();
   paintEdit();
   document.querySelectorAll('.tab').forEach(b => {
     const lv = b.dataset.level; let n = 0;
     for (const id of byRoom.keys()) { const r = roomById(id); if (r && r.level === lv) n++; }
+    const hh = hereRoom(), mine = !!hh && hh.level === lv;
     b.setAttribute('aria-selected', String(lv === S.level));
+    b.classList.toggle('here', mine);
     b.querySelector('.n').textContent = n ? n : '';
-    b.setAttribute('aria-label', `${levelName(lv)}, ${n} Räume mit Programm`);
+    b.setAttribute('aria-label', `${levelName(lv)}, ${n} Räume mit Programm${mine ? ', hier bist du' : ''}`);
   });
   $('#time').textContent = fmt(t);
   $('#slider').value = S.demo;
@@ -445,7 +540,7 @@ function card(s, t, kind){
     <span class="stripe"></span>
     <span class="row"><span class="tag type">${TYPES[s.type].label}</span>${moved ? '<span class="tag warn">Raum geändert</span>' : ''}<span class="time2">${when}</span></span>
     <strong>${esc(s.title)}</strong>
-    <span class="where">${esc(placeName(effRoom(s)))}${r ? ' · ' + levelName(r.level) : ''}${kind === 'next' ? ' · ' + s.start + '–' + s.end : ''}</span>
+    <span class="where">${esc(placeName(effRoom(s)))}${r ? ' · ' + levelName(r.level) : ''}${kind === 'next' ? ' · ' + s.start + '–' + s.end : ''}${hereText(expand(effRoom(s)), true) ? ' · ' + hereText(expand(effRoom(s)), true) : ''}</span>
     ${kind === 'live' ? `<span class="prog" aria-hidden="true"><i style="width:${pct}%"></i></span>` : ''}
   </button>`;
 }
@@ -468,7 +563,8 @@ function roomView(id, t){
     const moved = S.moved.has(s.id) && s.demoMove;
     return `<li class="tli ${st}" style="--c:var(--${s.type})"><span class="tt">${s.start}–${s.end}</span><span class="tb"><strong>${esc(s.title)}</strong><span class="row"><span class="tag type">${TYPES[s.type].label}</span><span class="state ${st}">${label}</span>${moved ? '<span class="tag warn">Raum geändert</span>' : ''}</span></span></li>`;
   }).join('');
-  return `<button class="back" id="back">← Alle Räume</button><h2>${esc(r.name)}</h2><p class="subline">${levelName(r.level)}${r.area ? ' · ' + String(r.area).replace('.', ',') + ' m²' : ''} · ${list.length} Programmpunkte am Beispieltag</p>${items ? `<ul class="tl">${items}</ul>` : '<p class="empty">Für diesen Raum ist kein Programm eingetragen.</p>'}`;
+  const hr = hereRoom(), isHere = !!hr && hr.id === id, ht = hereText([id]);
+  return `<div class="head2"><button class="back" id="back">← Alle Räume</button><button id="hereBtn" class="ghost" style="margin-left:auto">${isHere ? 'Standort aufheben' : 'Ich bin hier'}</button></div><h2>${esc(r.name)}</h2><p class="subline">${levelName(r.level)}${r.area ? ' · ' + String(r.area).replace('.', ',') + ' m²' : ''} · ${list.length} Programmpunkte am Beispieltag</p>${ht ? `<p class="subline hereline">${esc(ht)}</p>` : ''}${items ? `<ul class="tl">${items}</ul>` : '<p class="empty">Für diesen Raum ist kein Programm eingetragen.</p>'}`;
 }
 function renderSheet(byRoom, t){
   const body = $('#sheetBody'), top = body.scrollTop;
@@ -481,6 +577,7 @@ $('#sheetBody').addEventListener('click', e => {
   const c = e.target.closest('.card[data-room]');
   if (c) { selectRoom(c.dataset.room, true); return; }
   if (e.target.closest('#back')) { selectRoom(null, false); return; }
+  if (e.target.closest('#hereBtn')) { const h = hereRoom(); if (h && h.id === S.sel) setHere(null, { toast:true }); else if (S.sel) setHere(S.sel, { toast:true }); return; }
   if (e.target.closest('#simBtn')) simulateMove();
 });
 
@@ -565,7 +662,7 @@ function paintEdit(){
   });
   scaleHandles();
 }
-function scaleHandles(){ if (!gEdit) return; gEdit.querySelectorAll('circle').forEach(c => c.setAttribute('r', (+c.dataset.px) / view.s)); }
+function scaleHandles(){ for (const g of [gEdit, gHere]) if (g) g.querySelectorAll('circle').forEach(c => c.setAttribute('r', (+c.dataset.px) / view.s)); }
 
 let lastHandleTap = { t:0, i:-1 };
 function onEditPointerDown(e){
@@ -636,7 +733,7 @@ $('#editBtn').addEventListener('click', () => {
   $('#editBtn').setAttribute('aria-pressed', String(S.editor));
   $('#editBtn').textContent = S.editor ? 'Fertig' : 'Editor';
   $('#filters').hidden = S.editor;
-  if (S.editor) { stopPlay(); renderEditor(); }
+  if (S.editor) { setPick(false); stopPlay(); renderEditor(); }
   paint();
 });
 
@@ -646,11 +743,16 @@ function buildTabs(){
   for (const l of LEVELS) {
     const b = document.createElement('button');
     b.className = 'tab'; b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.level = l.id; b.setAttribute('aria-selected', 'false');
-    b.innerHTML = esc(l.name) + '<span class="n"></span>';
+    b.innerHTML = esc(l.name) + '<span class="n"></span><i class="you" aria-hidden="true"></i>';
     b.addEventListener('click', () => { if (b.dataset.level === S.level) fit(); else setLevel(b.dataset.level); });
     box.appendChild(b);
   }
 }
+$('#zhere').addEventListener('click', () => { if (!S.editor) setPick(!S.pick); });
+$('#pickCancel').addEventListener('click', () => setPick(false));
+$('#hereGo').addEventListener('click', () => { const h = hereRoom(); if (!h) return; if (h.level !== S.level) setLevel(h.level); focusRoom(h.id); });
+$('#hereClear').addEventListener('click', () => setHere(null, { toast:true }));
+window.addEventListener('hashchange', readHereLink);
 $('#zin').addEventListener('click', () => zoomBy(1.5));
 $('#zout').addEventListener('click', () => zoomBy(1 / 1.5));
 $('#zfit').addEventListener('click', () => fit());
@@ -661,10 +763,10 @@ new ResizeObserver(() => { if (!inited) return; clampView(); applyView(); }).obs
   try { await loadRooms(); } catch (e) { S.loadError = 'Raumdaten konnten nicht geladen werden.'; }
   await loadSessions();
   if (!LEVELS.length) { $('#sheetBody').innerHTML = `<p class="empty">${esc(S.loadError || 'Keine Ebenen gefunden.')}</p>`; return; }
-  buildTabs();
+  buildTabs(); loadHere();
   if (!LEVELS.some(l => l.id === S.level)) S.level = LEVELS[LEVELS.length - 1].id;
   buildMap();
-  requestAnimationFrame(() => { fit(); inited = true; paint(); });
+  requestAnimationFrame(() => { fit(); inited = true; paint(); readHereLink(); });
   setInterval(loadSessions, 30000);
 })();
 })();
